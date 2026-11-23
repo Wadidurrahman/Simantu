@@ -82,8 +82,6 @@ Route::middleware('auth')->group(function () {
         Route::get('/mitra', fn () => 'Halaman Master Mitra')->name('mitra.index');
         Route::get('/mitra/tugas', fn () => 'Halaman Tugas Saya')->name('mitra.tugas');
         Route::get('/mitra/honor', fn () => 'Halaman Honorarium Saya')->name('mitra.honor');
-
-        Route::get('/wilayah', fn () => 'Halaman Master Wilayah')->name('wilayah.index');
     });
 });
 

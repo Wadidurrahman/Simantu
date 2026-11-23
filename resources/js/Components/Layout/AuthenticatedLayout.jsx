@@ -27,7 +27,7 @@ export default function AuthenticatedLayout({ header, children }) {
     }, []);
 
     return (
-        <div className="flex h-screen overflow-hidden bg-slate-50">
+        <div className="flex h-screen overflow-hidden bg-slate-100">
             <Sidebar
                 isCollapsed={isSidebarCollapsed}
                 setIsCollapsed={setIsSidebarCollapsed}
@@ -51,7 +51,7 @@ export default function AuthenticatedLayout({ header, children }) {
                     </header>
                 )}
 
-                <main className="flex-1 min-h-0 overflow-x-hidden overflow-y-auto bg-slate-50 p-3 sm:p-4 lg:p-5">
+                <main className="flex-1 min-h-0 overflow-x-hidden overflow-y-auto bg-slate-100 p-3 sm:p-4 lg:p-5">
                     {children}
                 </main>
             </div>
