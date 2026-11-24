@@ -1,6 +1,21 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, usePage } from '@inertiajs/react';
-import { LayoutGrid, Map, Wallet, Users, Database, FileText, Settings, X, ChevronDown, Circle, ChevronLeft, ChevronRight, ClipboardList } from 'lucide-react';
+import {
+    LayoutGrid,
+    Map,
+    Wallet,
+    Users,
+    Database,
+    FileText,
+    Settings,
+    X,
+    ChevronDown,
+    Circle,
+    ChevronLeft,
+    ChevronRight,
+    ClipboardList,
+} from 'lucide-react';
 
 const navigationItems = [
     { name: 'Dashboard', routeName: 'dashboard', icon: LayoutGrid, roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim', 'pegawai', 'mitra'] },
@@ -8,7 +23,7 @@ const navigationItems = [
         name: 'Tugas Saya', icon: ClipboardList, roles: ['mitra'],
         children: [
             { name: 'Daftar Tugas', routeName: 'mitra.tugas', roles: ['mitra'] },
-        ]
+        ],
     },
     {
         name: 'Perjalanan Dinas', icon: Map, roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim', 'pegawai'],
@@ -16,7 +31,7 @@ const navigationItems = [
             { name: 'Alokasi Translok', routeName: 'translok.alokasi.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
             { name: 'Jadwal Translok', routeName: 'translok.detail.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim', 'pegawai'] },
             { name: 'View Translok', routeName: 'translok.view.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim', 'pegawai'] },
-        ]
+        ],
     },
     {
         name: 'Mitra', icon: Users, roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'],
@@ -24,28 +39,29 @@ const navigationItems = [
             { name: 'Input Kemitraan', routeName: 'mitra.kemitraan.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
             { name: 'Rekap Mitra', routeName: 'mitra.rekap-mitra', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
             { name: 'Rekap Kegiatan', routeName: 'mitra.rekap-kegiatan', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
-        ]
+        ],
     },
     {
         name: 'Honorarium Saya', icon: Wallet, roles: ['mitra'],
         children: [
             { name: 'Riwayat Honor', routeName: 'mitra.honor', roles: ['mitra'] },
-        ]
+        ],
     },
     {
         name: 'Master Data', icon: Database, roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'],
         children: [
-            { name: 'Pegawai Organik', routeName: 'pegawai.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
+            { name: 'Master Pegawai', routeName: 'pegawai.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
+            { name: 'Master Honor Kegiatan', routeName: 'kegiatan.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
             { name: 'Master Translok', routeName: 'translok.master.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
-        ]
+        ],
     },
     {
         name: 'Laporan', icon: FileText, roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'],
         children: [
             { name: 'Rekapitulasi', routeName: 'laporan.rekap', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
             { name: 'Monitoring Anggaran', routeName: 'laporan.anggaran', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
-        ]
-    }
+        ],
+    },
 ];
 
 export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen }) {
@@ -56,7 +72,10 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         : ['ketua', 'ketua_tim'].includes(rawRole)
             ? 'ketua'
             : rawRole || 'pegawai';
+
     const [openMenus, setOpenMenus] = useState({});
+    const [hoveredFlyout, setHoveredFlyout] = useState(null);
+    const closeTimerRef = useRef(null);
 
     useEffect(() => {
         const initialOpenState = {};
@@ -72,7 +91,43 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         });
 
         setOpenMenus(prev => ({ ...prev, ...initialOpenState }));
+        setHoveredFlyout(null);
     }, [userRole, url]);
+
+    useEffect(() => {
+        if (!isCollapsed) {
+            setHoveredFlyout(null);
+        }
+    }, [isCollapsed]);
+
+    const clearCloseTimer = () => {
+        if (closeTimerRef.current) {
+            clearTimeout(closeTimerRef.current);
+            closeTimerRef.current = null;
+        }
+    };
+
+    const scheduleCloseFlyout = () => {
+        clearCloseTimer();
+        closeTimerRef.current = setTimeout(() => {
+            setHoveredFlyout(null);
+        }, 120);
+    };
+
+    const handleItemMouseEnter = (e, item, visibleChildren) => {
+        if (!isCollapsed) return;
+        clearCloseTimer();
+        const rect = e.currentTarget.getBoundingClientRect();
+        setHoveredFlyout({
+            name: item.name,
+            routeName: item.routeName || null,
+            children: visibleChildren,
+            top: rect.top,
+            centerY: rect.top + rect.height / 2,
+            anchorLeft: rect.right + 4,
+            boxLeft: rect.right + 26,
+        });
+    };
 
     const toggleMenu = (menuName) => {
         if (isCollapsed) return;
@@ -94,14 +149,21 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                         ? visibleChildren.some(child => route().current(child.routeName) || route().current(child.routeName + '.*'))
                         : (route().current(item.routeName) || route().current(item.routeName + '.*'));
 
+                    const isFlyoutTarget = collapsedState && hoveredFlyout?.name === item.name;
+
                     const liClasses = `group/item relative ${
                         hasActiveChild && !collapsedState
-                            ? 'bg-slate-100 rounded-l-2xl w-[calc(100%+1px)] -mr-[1px] relative z-30'
+                            ? 'bg-slate-100 rounded-l-2xl w-full relative z-30'
                             : 'w-full pr-3 relative z-10'
                     }`;
 
                     return (
-                        <li key={item.name} className={liClasses}>
+                        <li
+                            key={item.name}
+                            className={liClasses}
+                            onMouseEnter={(e) => !isMobile && handleItemMouseEnter(e, item, visibleChildren)}
+                            onMouseLeave={() => !isMobile && scheduleCloseFlyout()}
+                        >
                             {hasActiveChild && !collapsedState && (
                                 <>
                                     <div className="absolute -top-5 right-0 w-5 h-5 bg-transparent rounded-br-2xl shadow-[6px_6px_0_6px_#f1f5f9] pointer-events-none z-30" />
@@ -111,6 +173,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
 
                             {visibleChildren ? (
                                 <button
+                                    type="button"
                                     onClick={() => toggleMenu(item.name)}
                                     className={`w-full flex items-center justify-between py-2 transition-all duration-200 ease-out focus:outline-none ${
                                         hasActiveChild && !collapsedState
@@ -119,11 +182,11 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                                     }`}
                                 >
                                     <div className="flex items-center justify-center w-full lg:w-auto">
-                                        <div className={`w-[38px] h-[38px] shrink-0 rounded-xl flex items-center justify-center transition-all duration-300 ${
+                                        <div className={`w-[38px] h-[38px] shrink-0 rounded-xl flex items-center justify-center transition-all duration-200 ${
                                             hasActiveChild && !collapsedState
                                                 ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-                                                : hasActiveChild && collapsedState
-                                                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/35 scale-110'
+                                                : isFlyoutTarget || (hasActiveChild && collapsedState)
+                                                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/40 scale-110 ring-2 ring-white'
                                                     : 'bg-white/75 text-slate-700 shadow-sm group-hover/item:bg-blue-600 group-hover/item:text-white'
                                         }`}>
                                             <item.icon className="w-[19px] h-[19px]" strokeWidth={2} />
@@ -143,19 +206,22 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                             ) : (
                                 <Link
                                     href={route().has(item.routeName) ? route(item.routeName) : '#'}
+                                    onClick={() => {
+                                        setHoveredFlyout(null);
+                                        if (isMobile) setIsMobileOpen(false);
+                                    }}
                                     className={`flex items-center py-2 transition-all duration-200 ease-out focus:outline-none ${
                                         hasActiveChild && !collapsedState
                                             ? 'px-3 text-blue-700'
                                             : collapsedState ? 'justify-center px-0' : 'px-3 text-slate-800 hover:text-slate-950 hover:bg-white/55 rounded-xl'
                                     }`}
-                                    onClick={() => isMobile && setIsMobileOpen(false)}
                                 >
                                     <div className="flex items-center justify-center w-full lg:w-auto">
-                                        <div className={`w-[38px] h-[38px] shrink-0 rounded-xl flex items-center justify-center transition-all duration-300 ${
+                                        <div className={`w-[38px] h-[38px] shrink-0 rounded-xl flex items-center justify-center transition-all duration-200 ${
                                             hasActiveChild && !collapsedState
                                                 ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-                                                : hasActiveChild && collapsedState
-                                                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/35 scale-110'
+                                                : isFlyoutTarget || (hasActiveChild && collapsedState)
+                                                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/40 scale-110 ring-2 ring-white'
                                                     : 'bg-white/75 text-slate-700 shadow-sm group-hover/item:bg-blue-600 group-hover/item:text-white'
                                         }`}>
                                             <item.icon className="w-[19px] h-[19px]" strokeWidth={2} />
@@ -168,41 +234,6 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                                         </span>
                                     </div>
                                 </Link>
-                            )}
-
-                            {collapsedState && visibleChildren && (
-                                <div className="absolute left-full top-0 ml-3.5 w-52 bg-white/90 backdrop-blur-xl text-slate-900 rounded-2xl transition-all duration-200 ease-out opacity-0 invisible -translate-x-2 group-hover/item:opacity-100 group-hover/item:visible group-hover/item:translate-x-0 z-[100] shadow-2xl border border-white py-2 pointer-events-auto">
-                                    <div className="absolute top-4 -left-1.5 border-t-4 border-r-4 border-b-4 border-transparent border-r-white/90" />
-                                    <div className="px-3.5 py-1.5 border-b border-slate-200/70 mb-1">
-                                        <span className="text-[11px] font-bold text-blue-700 uppercase tracking-wider">{item.name}</span>
-                                    </div>
-
-                                    <ul className="px-2 space-y-1">
-                                        {visibleChildren.map((child) => {
-                                            const isChildActive = route().current(child.routeName) || route().current(child.routeName + '.*');
-
-                                            return (
-                                                <li key={child.name}>
-                                                    <Link
-                                                        href={route().has(child.routeName) ? route(child.routeName) : '#'}
-                                                        className={`block px-3 py-2 text-[12px] rounded-xl transition-colors duration-150 ease-out ${
-                                                            isChildActive ? 'text-white bg-blue-600 font-bold' : 'text-slate-700 hover:text-slate-900 hover:bg-slate-200/70 font-medium'
-                                                        }`}
-                                                    >
-                                                        {child.name}
-                                                    </Link>
-                                                </li>
-                                            );
-                                        })}
-                                    </ul>
-                                </div>
-                            )}
-
-                            {collapsedState && !item.children && (
-                                <div className="absolute left-full top-1/2 -translate-y-1/2 ml-3.5 px-3.5 py-1.5 bg-white/95 backdrop-blur-md text-slate-800 text-[12px] font-bold rounded-full transition-all duration-150 ease-out opacity-0 invisible -translate-x-2 group-hover/item:opacity-100 group-hover/item:visible group-hover/item:translate-x-0 whitespace-nowrap z-[100] shadow-xl border border-white pointer-events-none">
-                                    {item.name}
-                                    <div className="absolute top-1/2 -left-1 -translate-y-1/2 border-t-4 border-r-4 border-b-4 border-transparent border-r-white/95" />
-                                </div>
                             )}
 
                             {!collapsedState && visibleChildren && (
@@ -244,20 +275,86 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         );
     };
 
+    const flyoutPortal = typeof document !== 'undefined' && isCollapsed && hoveredFlyout
+        ? createPortal(
+            <>
+                <div className="pointer-events-none fixed inset-0 z-[9990] bg-slate-950/35 backdrop-blur-[1px] transition-opacity duration-150" />
+
+                <div
+                    onMouseEnter={clearCloseTimer}
+                    onMouseLeave={scheduleCloseFlyout}
+                    style={{
+                        top: `${hoveredFlyout.centerY}px`,
+                        left: `${hoveredFlyout.anchorLeft}px`,
+                        width: `${hoveredFlyout.boxLeft - hoveredFlyout.anchorLeft + 10}px`,
+                    }}
+                    className="fixed z-[9995] flex h-10 -translate-y-1/2 items-center"
+                >
+                    <div className="h-2.5 w-2.5 rotate-45 border-l border-b border-blue-500 bg-blue-600 shadow-xs" />
+                    <div className="-ml-1 h-[2px] flex-1 bg-blue-500/90" />
+                </div>
+
+                {hoveredFlyout.children ? (
+                    <div
+                        onMouseEnter={clearCloseTimer}
+                        onMouseLeave={scheduleCloseFlyout}
+                        style={{ top: `${hoveredFlyout.top - 4}px`, left: `${hoveredFlyout.boxLeft}px` }}
+                        className="fixed z-[9999] w-60 rounded-lg border border-slate-200 bg-white py-2.5 text-slate-900 shadow-2xl"
+                    >
+                        <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 px-3.5 pb-2">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
+                                {hoveredFlyout.name}
+                            </span>
+                            <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600">
+                                {hoveredFlyout.children.length} Menu
+                            </span>
+                        </div>
+
+                        <ul className="space-y-1 px-2">
+                            {hoveredFlyout.children.map((child) => {
+                                const isChildActive = route().current(child.routeName) || route().current(child.routeName + '.*');
+
+                                return (
+                                    <li key={child.name}>
+                                        <Link
+                                            href={route().has(child.routeName) ? route(child.routeName) : '#'}
+                                            onClick={() => setHoveredFlyout(null)}
+                                            className={`flex items-center justify-between rounded-md px-3 py-2 text-xs transition-colors duration-150 ${
+                                                isChildActive
+                                                    ? 'bg-blue-600 font-semibold text-white shadow-xs'
+                                                    : 'font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            <span>{child.name}</span>
+                                        </Link>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </div>
+                ) : (
+                    <Link
+                        href={hoveredFlyout.routeName && route().has(hoveredFlyout.routeName) ? route(hoveredFlyout.routeName) : '#'}
+                        onClick={() => setHoveredFlyout(null)}
+                        onMouseEnter={clearCloseTimer}
+                        onMouseLeave={scheduleCloseFlyout}
+                        style={{ top: `${hoveredFlyout.centerY}px`, left: `${hoveredFlyout.boxLeft}px` }}
+                        className="fixed z-[9999] flex min-w-[176px] -translate-y-1/2 items-center justify-between whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-900 shadow-2xl transition-colors duration-150 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                    >
+                        <span>{hoveredFlyout.name}</span>
+                        <ChevronRight className="ml-3 h-3.5 w-3.5 text-blue-600" strokeWidth={2.5} />
+                    </Link>
+                )}
+            </>,
+            document.body
+        )
+        : null;
+
     return (
         <>
-            <style>{`
-                @keyframes drawerEnter {
-                    from { transform: translateX(-100%); }
-                    to { transform: translateX(0); }
-                }
-                @keyframes fadeIn {
-                    from { opacity: 0; }
-                    to { opacity: 1; }
-                }
-            `}</style>
+            {flyoutPortal}
 
-            <aside className={`hidden lg:flex flex-col relative transition-[width] duration-300 ease-in-out z-40 shrink-0 h-screen sticky top-0 overflow-visible bg-slate-200/50 backdrop-blur-2xl ${isCollapsed ? 'w-[76px]' : 'w-[240px]'}`}>
+            <aside className={`hidden lg:flex flex-col relative transition-[width] duration-300 ease-in-out shrink-0 h-screen sticky top-0 bg-slate-200/75 backdrop-blur-2xl ${isCollapsed ? 'w-[76px]' : 'w-[240px]'} ${hoveredFlyout ? 'z-[9992]' : 'z-40'}`}>
                 <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
                     <div className="absolute -top-10 -left-10 w-60 h-60 rounded-full bg-blue-400/55 blur-2xl" />
                     <div className="absolute top-1/3 -right-12 w-52 h-52 rounded-full bg-sky-400/50 blur-2xl" />
@@ -266,16 +363,17 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
 
                 <div className="group/collapse absolute -right-3.5 top-5 z-50 flex items-center">
                     <button
+                        type="button"
                         onClick={() => setIsCollapsed(!isCollapsed)}
-                        className="w-7 h-7 bg-white border border-slate-200 text-slate-700 hover:bg-blue-600 hover:text-white hover:border-blue-600 rounded-full flex items-center justify-center shadow-lg transition-all duration-200 focus:outline-none"
+                        className="w-7 h-7 bg-white border border-slate-200 text-slate-700 hover:bg-blue-600 hover:text-white hover:border-blue-600 rounded-full flex items-center justify-center shadow-md transition-all duration-200 focus:outline-none"
                         aria-label={isCollapsed ? 'Buka menu' : 'Tutup menu'}
                     >
                         {isCollapsed ? <ChevronRight className="w-4 h-4" strokeWidth={2.5} /> : <ChevronLeft className="w-4 h-4" strokeWidth={2.5} />}
                     </button>
 
                     <div className="pointer-events-none absolute left-full ml-2.5 flex items-center opacity-0 -translate-x-1.5 group-hover/collapse:opacity-100 group-hover/collapse:translate-x-0 transition-all duration-200 ease-out">
-                        <div className="w-2 h-2 rotate-45 bg-white border-l border-b border-slate-200 -mr-1 z-10" />
-                        <span className="px-3.5 py-1 rounded-full bg-white text-slate-800 text-[12px] font-bold tracking-wide shadow-xl border border-slate-200 whitespace-nowrap">
+                        <div className="w-2 h-2 rotate-45 bg-slate-900 -mr-1 z-10" />
+                        <span className="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-semibold tracking-wide shadow-lg whitespace-nowrap">
                             {isCollapsed ? 'Buka menu' : 'Tutup menu'}
                         </span>
                     </div>
@@ -296,13 +394,17 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                     </div>
                 </div>
 
-                <nav className="flex-1 overflow-y-auto overflow-x-visible relative z-10 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                <nav className="flex-1 overflow-y-auto overflow-x-clip relative z-10 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
                     {renderNavigation(false)}
                 </nav>
 
-                <div className="border-t border-white/60 shrink-0 relative z-20">
+                <div className="border-t border-white/60 shrink-0 relative z-20 overflow-x-clip">
                     <ul className={`py-4 ${isCollapsed ? 'px-3' : 'pl-3 pr-0'} w-full`}>
-                        <li className={`group/item relative ${route().current('profile.edit') && !isCollapsed ? 'bg-slate-100 rounded-l-2xl w-[calc(100%+1px)] -mr-[1px] z-30' : 'w-full pr-3 z-10'}`}>
+                        <li
+                            onMouseEnter={(e) => handleItemMouseEnter(e, { name: 'Pengaturan', routeName: 'profile.edit' }, null)}
+                            onMouseLeave={scheduleCloseFlyout}
+                            className={`group/item relative ${route().current('profile.edit') && !isCollapsed ? 'bg-slate-100 rounded-l-2xl w-full z-30' : 'w-full pr-3 z-10'}`}
+                        >
                             {route().current('profile.edit') && !isCollapsed && (
                                 <>
                                     <div className="absolute -top-5 right-0 w-5 h-5 bg-transparent rounded-br-2xl shadow-[6px_6px_0_6px_#f1f5f9] pointer-events-none z-30" />
@@ -312,17 +414,18 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
 
                             <Link
                                 href={route().has('profile.edit') ? route('profile.edit') : '#'}
+                                onClick={() => setHoveredFlyout(null)}
                                 className={`flex items-center py-1.5 transition-colors duration-150 ease-out focus:outline-none ${
                                     route().current('profile.edit') && !isCollapsed
                                         ? 'px-3 text-blue-700'
                                         : isCollapsed ? 'justify-center px-0' : 'px-3 text-slate-800 hover:text-slate-950 hover:bg-white/55 rounded-xl'
                                 }`}
                             >
-                                <div className={`w-[38px] h-[38px] shrink-0 rounded-xl flex items-center justify-center transition-all duration-300 ${
+                                <div className={`w-[38px] h-[38px] shrink-0 rounded-xl flex items-center justify-center transition-all duration-200 ${
                                     route().current('profile.edit') && !isCollapsed
                                         ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-                                        : route().current('profile.edit') && isCollapsed
-                                            ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/35 scale-110'
+                                        : (isCollapsed && hoveredFlyout?.name === 'Pengaturan') || (route().current('profile.edit') && isCollapsed)
+                                            ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/40 scale-110 ring-2 ring-white'
                                             : 'bg-white/75 text-slate-700 shadow-sm group-hover/item:bg-blue-600 group-hover/item:text-white'
                                 }`}>
                                     <Settings className="w-[19px] h-[19px]" strokeWidth={2} />
@@ -334,13 +437,6 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                                     Pengaturan
                                 </span>
                             </Link>
-
-                            {isCollapsed && (
-                                <div className="absolute left-full top-1/2 -translate-y-1/2 ml-3.5 px-3.5 py-1.5 bg-white/95 backdrop-blur-md text-slate-800 text-[12px] font-bold rounded-full transition-all duration-150 ease-out opacity-0 invisible -translate-x-2 group-hover/item:opacity-100 group-hover/item:visible group-hover/item:translate-x-0 whitespace-nowrap z-[100] shadow-xl border border-white pointer-events-none">
-                                    Pengaturan
-                                    <div className="absolute top-1/2 -left-1 -translate-y-1/2 border-t-4 border-r-4 border-b-4 border-transparent border-r-white/95" />
-                                </div>
-                            )}
                         </li>
                     </ul>
                 </div>
@@ -348,9 +444,9 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
 
             {isMobileOpen && (
                 <div className="fixed inset-0 z-[60] lg:hidden">
-                    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" style={{ animation: 'fadeIn 250ms ease-out forwards' }} onClick={() => setIsMobileOpen(false)} />
+                    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity duration-200" onClick={() => setIsMobileOpen(false)} />
 
-                    <aside className="fixed inset-y-0 left-0 w-[240px] bg-slate-200/75 backdrop-blur-2xl shadow-2xl flex flex-col z-[70]" style={{ animation: 'drawerEnter 280ms cubic-bezier(0.4, 0, 0.2, 1) forwards' }}>
+                    <aside className="fixed inset-y-0 left-0 w-[240px] bg-slate-200/85 backdrop-blur-2xl shadow-2xl flex flex-col z-[70]">
                         <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
                             <div className="absolute -top-10 -left-10 w-60 h-60 rounded-full bg-blue-400/55 blur-2xl" />
                             <div className="absolute -bottom-12 left-0 w-60 h-60 rounded-full bg-indigo-400/50 blur-2xl" />
@@ -367,7 +463,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                                 </div>
                             </div>
 
-                            <button onClick={() => setIsMobileOpen(false)} className="text-slate-700 hover:text-slate-900 p-1.5 rounded-md hover:bg-white/60 transition-colors duration-150 ease-out focus:outline-none">
+                            <button type="button" onClick={() => setIsMobileOpen(false)} className="text-slate-700 hover:text-slate-900 p-1.5 rounded-md hover:bg-white/60 transition-colors duration-150 ease-out focus:outline-none">
                                 <X className="w-5 h-5" />
                             </button>
                         </div>
@@ -379,7 +475,11 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                         <div className="border-t border-white/60 shrink-0 relative z-10">
                             <ul className="py-4 pl-3 pr-3 w-full">
                                 <li className="w-full">
-                                    <Link href={route().has('profile.edit') ? route('profile.edit') : '#'} className="flex items-center py-2 px-3 text-slate-800 hover:text-slate-950 hover:bg-white/55 rounded-xl transition-colors duration-150 ease-out">
+                                    <Link
+                                        href={route().has('profile.edit') ? route('profile.edit') : '#'}
+                                        onClick={() => setIsMobileOpen(false)}
+                                        className="flex items-center py-2 px-3 text-slate-800 hover:text-slate-950 hover:bg-white/55 rounded-xl transition-colors duration-150 ease-out"
+                                    >
                                         <div className="w-[38px] h-[38px] shrink-0 flex items-center justify-center">
                                             <Settings className="w-[19px] h-[19px]" strokeWidth={2} />
                                         </div>

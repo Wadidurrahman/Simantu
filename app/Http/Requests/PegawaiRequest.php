@@ -9,20 +9,55 @@ class PegawaiRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true; // Sesuaikan jika ada middleware role/permission
+        return in_array($this->user()?->role, ['super_admin', 'operator'], true);
     }
 
     public function rules(): array
     {
-        $pegawaiId = $this->route('pegawai') ? $this->route('pegawai')->id : null;
+        $pegawai = $this->route('pegawai');
+        $pegawaiId = is_object($pegawai) ? $pegawai->id : $pegawai;
+        $isUpdate = $this->isMethod('put') || $this->isMethod('patch');
 
         return [
-            'nip' => ['required', 'string', 'max:18', Rule::unique('pegawai', 'nip')->ignore($pegawaiId)],
+            'nip' => [
+                'required',
+                'string',
+                'max:30',
+                Rule::unique('users', 'nip')->ignore($pegawaiId),
+            ],
             'nama_lengkap' => ['required', 'string', 'max:255'],
-            'jabatan' => ['required', 'string', 'max:100'],
+            'username' => [
+                'nullable',
+                'string',
+                'max:255',
+                Rule::unique('users', 'username')->ignore($pegawaiId),
+            ],
+            'jabatan' => ['required', 'string', 'max:255'],
+            'golongan' => [
+                'nullable',
+                'string',
+                Rule::in([
+                    'I/a', 'I/b', 'I/c', 'I/d',
+                    'II/a', 'II/b', 'II/c', 'II/d',
+                    'III/a', 'III/b', 'III/c', 'III/d',
+                    'IV/a', 'IV/b', 'IV/c', 'IV/d', 'IV/e',
+                ]),
+            ],
+            'jenis_kelamin' => ['nullable', Rule::in(['laki-laki', 'perempuan'])],
+            'role' => ['nullable', Rule::in(['super_admin', 'pimpinan', 'operator', 'ketua_tim', 'pegawai'])],
             'nomor_hp' => ['nullable', 'string', 'max:20'],
-            'email' => ['nullable', 'email', 'max:255', Rule::unique('pegawai', 'email')->ignore($pegawaiId)],
-            'is_active' => ['boolean'],
+            'email' => [
+                'nullable',
+                'email',
+                'max:100',
+                Rule::unique('users', 'email')->ignore($pegawaiId),
+            ],
+            'password' => [
+                $isUpdate ? 'nullable' : 'required',
+                'string',
+                'min:12',
+            ],
+            'is_active' => ['nullable', 'boolean'],
         ];
     }
 }

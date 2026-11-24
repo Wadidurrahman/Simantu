@@ -1,15 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
 import {
     CalendarPlus,
-    Clock3,
     Search,
     Trash2,
     X,
     AlertTriangle,
     RefreshCcw,
-    Loader2,
+    Columns3,
 } from 'lucide-react';
 
 const months = [
@@ -19,6 +18,13 @@ const months = [
 
 const weekdays = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 
+const ALL_COLUMNS = [
+    { key: 'pegawai', label: 'Pegawai', defaultVisible: true },
+    { key: 'kegiatan', label: 'Kegiatan Translok', defaultVisible: true },
+    { key: 'periode', label: 'Periode', defaultVisible: true },
+    { key: 'realisasi', label: 'Realisasi', defaultVisible: true },
+];
+
 const dateText = value => value
     ? new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', {
         day: '2-digit',
@@ -27,10 +33,20 @@ const dateText = value => value
     })
     : '-';
 
-const field = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-slate-400 focus:ring-slate-100';
+const fieldClass = 'w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-600 focus:ring-1 focus:ring-blue-600';
 
-export default function Index({ alokasi = [], tahun, bulan, canManage = false }) {
+export default function Index({ alokasi = [], tahun, bulan }) {
     const [search, setSearch] = useState('');
+    const [jumpNo, setJumpNo] = useState('');
+    const [highlightedId, setHighlightedId] = useState(null);
+    const [colOpen, setColOpen] = useState(false);
+    const toolbarRef = useRef(null);
+    const rowRefs = useRef({});
+
+    const [visibleCols, setVisibleCols] = useState(() =>
+        Object.fromEntries(ALL_COLUMNS.map(c => [c.key, c.defaultVisible]))
+    );
+
     const [selectedId, setSelectedId] = useState(null);
     const [availability, setAvailability] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -46,6 +62,16 @@ export default function Index({ alokasi = [], tahun, bulan, canManage = false })
         catatan: '',
     });
 
+    useEffect(() => {
+        const handleClickOutside = e => {
+            if (toolbarRef.current && !toolbarRef.current.contains(e.target)) {
+                setColOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
     const items = Array.isArray(alokasi) ? alokasi : [];
     const selected = items.find(item => item.id === selectedId) || null;
 
@@ -57,6 +83,55 @@ export default function Index({ alokasi = [], tahun, bulan, canManage = false })
                 .some(value => String(value || '').toLowerCase().includes(keyword))
         );
     }, [items, search]);
+
+    const jumpToNumber = rawNo => {
+        const targetNo = Number(rawNo);
+        if (!targetNo || targetNo < 1 || targetNo > filtered.length) return;
+        const targetItem = filtered[targetNo - 1];
+        if (!targetItem) return;
+
+        setHighlightedId(targetItem.id);
+        const el = rowRefs.current[targetItem.id];
+        if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        window.clearTimeout(jumpToNumber._timer);
+        jumpToNumber._timer = window.setTimeout(() => {
+            setHighlightedId(prev => (prev === targetItem.id ? null : prev));
+        }, 1600);
+    };
+
+    const handleJumpChange = e => {
+        const val = e.target.value.replace(/\D/g, '');
+        setJumpNo(val);
+        if (val) {
+            jumpToNumber(val);
+        }
+    };
+
+    const handleJumpSubmit = e => {
+        e.preventDefault();
+        if (!jumpNo || filtered.length === 0) return;
+        const targetNo = Math.min(Math.max(1, Number(jumpNo)), filtered.length);
+        setJumpNo(String(targetNo));
+        jumpToNumber(targetNo);
+    };
+
+    const activeColumns = useMemo(
+        () => ALL_COLUMNS.filter(c => visibleCols[c.key]),
+        [visibleCols]
+    );
+
+    const isAllSelected = ALL_COLUMNS.every(c => visibleCols[c.key]);
+
+    const toggleAllColumns = () => {
+        const nextVal = !isAllSelected;
+        setVisibleCols(Object.fromEntries(ALL_COLUMNS.map(c => [c.key, nextVal])));
+    };
+
+    const toggleColumn = key => {
+        setVisibleCols(prev => ({ ...prev, [key]: !prev[key] }));
+    };
 
     const dateLookup = useMemo(
         () => new Map(availability.map(item => [item.date, item])),
@@ -171,13 +246,13 @@ export default function Index({ alokasi = [], tahun, bulan, canManage = false })
         <AuthenticatedLayout>
             <Head title="Detail Perjalanan" />
 
-            <div className="space-y-5 pb-8">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h1 className="text-xl font-bold text-slate-900">
+            <div className="w-full max-w-full space-y-4 pb-6">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                        <h1 className="text-base font-semibold tracking-tight text-slate-900">
                             Detail Perjalanan
                         </h1>
-                        <p className="mt-1 text-sm text-slate-500">
+                        <p className="mt-0.5 text-xs text-slate-500">
                             Pilih tanggal pelaksanaan perjalanan dinas pegawai tahun {tahun}
                         </p>
                     </div>
@@ -187,9 +262,9 @@ export default function Index({ alokasi = [], tahun, bulan, canManage = false })
                         onChange={event => router.get(
                             route('translok.detail.index'),
                             { bulan: event.target.value },
-                            { preserveScroll: true }
+                            { preserveScroll: true, preserveState: true, replace: true }
                         )}
-                        className={`${field} w-48`}
+                        className={`${fieldClass} h-8 w-full sm:w-44`}
                     >
                         {months.map((month, index) => (
                             <option key={month} value={String(index + 1).padStart(2, '0')}>
@@ -199,81 +274,202 @@ export default function Index({ alokasi = [], tahun, bulan, canManage = false })
                     </select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-                    {[
-                        ['Total Alokasi', items.length],
-                        ['Total Volume', items.reduce((sum, item) => sum + Number(item.volume), 0)],
-                        ['Realisasi Tercatat', items.reduce((sum, item) => sum + Number(item.jumlah_detail), 0)],
-                    ].map(([label, value]) => (
-                        <div key={label} className="rounded-2xl border border-slate-200 bg-white p-4">
-                            <p className="text-xs text-slate-500">{label}</p>
-                            <p className="mt-2 text-2xl font-bold text-slate-900">{value}</p>
+                <div className="relative w-full rounded-lg border border-slate-200 bg-white shadow-sm">
+                    <div ref={toolbarRef} className="flex flex-col gap-2.5 border-b border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="relative min-w-0 flex-1">
+                            <Search
+                                size={14}
+                                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
+                            />
+                            <input
+                                value={search}
+                                onChange={event => setSearch(event.target.value)}
+                                placeholder="Cari pegawai atau kegiatan Translok..."
+                                className={`${fieldClass} pl-8`}
+                            />
                         </div>
-                    ))}
-                </div>
 
-                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                    <div className="relative border-b border-slate-100 p-4">
-                        <Search
-                            size={16}
-                            className="absolute left-7 top-1/2 -translate-y-1/2 text-slate-400"
-                        />
-                        <input
-                            value={search}
-                            onChange={event => setSearch(event.target.value)}
-                            placeholder="Cari pegawai atau kegiatan Translok..."
-                            className={`${field} pl-10`}
-                        />
+                        <div className="relative flex justify-end">
+                            <button
+                                type="button"
+                                onClick={() => setColOpen(prev => !prev)}
+                                className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition ${
+                                    colOpen
+                                        ? 'border-slate-400 bg-slate-100 text-slate-900'
+                                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                                }`}
+                            >
+                                <Columns3 size={13} />
+                                <span>Kolom</span>
+                            </button>
+
+                            {colOpen && (
+                                <div className="absolute right-0 top-full z-50 mt-1.5 w-52 max-w-[calc(100vw-2rem)] rounded-md border border-slate-200 bg-white p-2.5 shadow-xl">
+                                    <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-1.5">
+                                        <span className="text-[11px] font-semibold text-slate-700">Tampilkan Kolom</span>
+                                        <button type="button" onClick={() => setColOpen(false)} className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+                                            <X size={13} />
+                                        </button>
+                                    </div>
+
+                                    <label className="mb-1 flex cursor-pointer items-center gap-2 rounded bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100">
+                                        <input
+                                            type="checkbox"
+                                            checked={isAllSelected}
+                                            onChange={toggleAllColumns}
+                                            className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                        />
+                                        <span>All (Semua Kolom)</span>
+                                    </label>
+
+                                    <div className="space-y-0.5">
+                                        {ALL_COLUMNS.map(col => (
+                                            <label key={col.key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs text-slate-700 hover:bg-slate-50">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={Boolean(visibleCols[col.key])}
+                                                    onChange={() => toggleColumn(col.key)}
+                                                    className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                                />
+                                                <span>{col.label}</span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
                     </div>
 
-                    <div className="divide-y divide-slate-100">
-                        {filtered.length === 0 && (
-                            <p className="p-10 text-center text-sm text-slate-400">
-                                Belum ada alokasi pada bulan ini.
-                            </p>
-                        )}
+                    <div className="w-full overflow-x-auto">
+                        <table className="w-full table-auto border-collapse text-left text-xs">
+                            <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                                <tr>
+                                    <th className="w-12 px-3 py-2.5 text-center whitespace-nowrap">No</th>
+                                    {activeColumns.map(col => (
+                                        <th
+                                            key={col.key}
+                                            className={`px-3 py-2.5 ${
+                                                col.key === 'realisasi'
+                                                    ? 'text-center whitespace-nowrap'
+                                                    : col.key === 'periode'
+                                                        ? 'whitespace-nowrap'
+                                                        : ''
+                                            }`}
+                                        >
+                                            {col.label}
+                                        </th>
+                                    ))}
+                                    <th className="px-3 py-2.5 text-right whitespace-nowrap">Aksi</th>
+                                </tr>
+                            </thead>
 
-                        {filtered.map(item => (
-                            <div
-                                key={item.id}
-                                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-                            >
-                                <div className="min-w-0">
-                                    <p className="font-semibold text-slate-900">
-                                        {item.nama} <span className="text-xs font-normal text-slate-400">({item.nip})</span>
-                                    </p>
-                                    <p className="mt-1 text-sm text-slate-600">
-                                        {item.uraian} <span className="text-xs font-semibold text-slate-400">[{item.kd_translok}]</span>
-                                    </p>
-                                    <p className="mt-1 text-xs text-slate-400">
-                                        Periode: {dateText(item.tanggal_mulai)} s.d. {dateText(item.tanggal_selesai)}
-                                        {' · '}Realisasi: {item.jumlah_detail} / {item.volume} volume
-                                    </p>
-                                </div>
+                            <tbody className="divide-y divide-slate-100">
+                                {filtered.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={Math.max(1, activeColumns.length) + 2} className="px-4 py-12 text-center text-xs text-slate-500">
+                                            Belum ada alokasi pada bulan ini.
+                                        </td>
+                                    </tr>
+                                ) : filtered.map((item, idx) => {
+                                    const isHighlighted = highlightedId === item.id;
 
-                                <button
-                                    type="button"
-                                    onClick={() => showModal(item)}
-                                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                                >
-                                    <CalendarPlus size={16} />
-                                    Pilih Tanggal
-                                </button>
-                            </div>
-                        ))}
+                                    return (
+                                        <tr
+                                            key={item.id}
+                                            ref={el => { rowRefs.current[item.id] = el; }}
+                                            className={`transition-colors ${isHighlighted ? 'bg-blue-50/90' : 'hover:bg-slate-50/80'}`}
+                                        >
+                                            <td className="px-3 py-2.5 text-center font-mono text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                                                {idx + 1}
+                                            </td>
+
+                                            {activeColumns.map(col => {
+                                                if (col.key === 'pegawai') {
+                                                    return (
+                                                        <td key={col.key} className="px-3 py-2.5">
+                                                            <p className="font-semibold text-slate-900">{item.nama}</p>
+                                                            <p className="mt-0.5 font-mono text-[11px] text-slate-500">{item.nip}</p>
+                                                        </td>
+                                                    );
+                                                }
+                                                if (col.key === 'kegiatan') {
+                                                    return (
+                                                        <td key={col.key} className="max-w-md px-3 py-2.5">
+                                                            <p className="font-medium leading-snug text-slate-800">{item.uraian || '-'}</p>
+                                                            <p className="mt-0.5 text-[11px] text-slate-500">Kode {item.kd_translok || '-'}</p>
+                                                        </td>
+                                                    );
+                                                }
+                                                if (col.key === 'periode') {
+                                                    return (
+                                                        <td key={col.key} className="px-3 py-2.5 whitespace-nowrap">
+                                                            <p className="font-medium text-slate-700">{dateText(item.tanggal_mulai)}</p>
+                                                            <p className="mt-0.5 text-[11px] text-slate-500">s.d. {dateText(item.tanggal_selesai)}</p>
+                                                        </td>
+                                                    );
+                                                }
+                                                if (col.key === 'realisasi') {
+                                                    return (
+                                                        <td key={col.key} className="px-3 py-2.5 text-center whitespace-nowrap">
+                                                            <span className="inline-flex rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                                                                {item.jumlah_detail} / {item.volume}
+                                                            </span>
+                                                        </td>
+                                                    );
+                                                }
+                                                return null;
+                                            })}
+
+                                            <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => showModal(item)}
+                                                    className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                                                >
+                                                    <CalendarPlus size={14} />
+                                                    <span>Pilih Tanggal</span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-b-lg border-t border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-600">
+                        <span>
+                            Menampilkan {filtered.length} dari {items.length} alokasi
+                        </span>
+
+                        <form onSubmit={handleJumpSubmit} className="flex items-center gap-1.5">
+                            <label htmlFor="jump-no-detail" className="text-[11px] font-medium text-slate-600">
+                                Ke No:
+                            </label>
+                            <input
+                                id="jump-no-detail"
+                                type="text"
+                                inputMode="numeric"
+                                value={jumpNo}
+                                onChange={handleJumpChange}
+                                placeholder={filtered.length > 0 ? `1-${filtered.length}` : '0'}
+                                disabled={filtered.length === 0}
+                                className="h-7 w-16 rounded border border-slate-300 bg-white px-2 text-center font-mono text-xs font-semibold text-slate-800 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 disabled:bg-slate-100 disabled:text-slate-400"
+                            />
+                        </form>
                     </div>
                 </div>
             </div>
 
             {selected && (
                 <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm">
-                    <div className="flex max-h-[94vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-                        <div className="flex items-start justify-between border-b border-slate-100 p-4">
+                    <div className="flex max-h-[94vh] w-full max-w-[560px] flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
+                        <div className="flex items-start justify-between border-b border-slate-200 px-4 py-3.5">
                             <div>
-                                <h2 className="font-bold text-slate-900">
+                                <h2 className="text-sm font-semibold text-slate-900">
                                     Pilih Tanggal Perjalanan Dinas
                                 </h2>
-                                <p className="mt-1 text-xs text-slate-500">
+                                <p className="mt-0.5 text-xs text-slate-500">
                                     {selected.nama} · Sisa kuota: {Math.max(0, remaining)} volume
                                 </p>
                             </div>
@@ -282,15 +478,15 @@ export default function Index({ alokasi = [], tahun, bulan, canManage = false })
                                 type="button"
                                 disabled={processing}
                                 onClick={closeModal}
-                                className="rounded-lg p-2 hover:bg-slate-100"
+                                className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                             >
-                                <X size={18} />
+                                <X size={16} />
                             </button>
                         </div>
 
                         <div className="space-y-4 overflow-y-auto p-4">
                             <div className="flex items-center justify-between">
-                                <h3 className="text-sm font-bold text-slate-800">
+                                <h3 className="text-xs font-semibold text-slate-800">
                                     Kalender {months[Number(bulan) - 1]} {tahun}
                                 </h3>
 
@@ -298,10 +494,10 @@ export default function Index({ alokasi = [], tahun, bulan, canManage = false })
                                     type="button"
                                     onClick={() => refresh(selected.id)}
                                     disabled={loading}
-                                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 disabled:opacity-50"
+                                    className="inline-flex items-center gap-1.5 rounded border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                                 >
-                                    <RefreshCcw size={14} />
-                                    Muat Ulang
+                                    <RefreshCcw size={13} />
+                                    <span>Muat Ulang</span>
                                 </button>
                             </div>
 
@@ -309,7 +505,7 @@ export default function Index({ alokasi = [], tahun, bulan, canManage = false })
                                 {weekdays.map(day => (
                                     <span
                                         key={day}
-                                        className="py-2 text-center text-xs font-semibold text-slate-400"
+                                        className="py-1.5 text-center text-[11px] font-semibold text-slate-500"
                                     >
                                         {day}
                                     </span>
@@ -343,9 +539,9 @@ export default function Index({ alokasi = [], tahun, bulan, canManage = false })
                                                     ? 'Di luar periode alokasi'
                                                     : date
                                             }
-                                            className={`aspect-square rounded-xl border text-sm font-semibold transition ${
+                                            className={`aspect-square rounded-md border text-xs font-semibold transition ${
                                                 selectedDate === date
-                                                    ? 'border-slate-900 bg-slate-900 text-white'
+                                                    ? 'border-blue-600 bg-blue-600 text-white'
                                                     : isOff
                                                     ? 'border-rose-200 bg-rose-50 text-rose-400 line-through'
                                                     : enabled
@@ -360,28 +556,28 @@ export default function Index({ alokasi = [], tahun, bulan, canManage = false })
                             </div>
 
                             {loadError && (
-                                <p className="rounded-lg bg-red-50 p-3 text-xs text-red-700">
+                                <p className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
                                     {loadError}
                                 </p>
                             )}
 
                             {Object.keys(errors).length > 0 && (
-                                <p className="rounded-lg bg-red-50 p-3 text-xs text-red-700">
+                                <p className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
                                     {Object.values(errors).join(' ')}
                                 </p>
                             )}
 
-                            <div className="border-t border-slate-100 pt-4">
-                                <h3 className="mb-2 text-xs font-bold text-slate-500">
+                            <div className="border-t border-slate-200 pt-3.5">
+                                <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                                     Daftar Tanggal Perjalanan Tercatat
                                 </h3>
 
-                                <div className="space-y-2">
+                                <div className="space-y-1.5">
                                     {(selected.details || []).length ? (
                                         selected.details.map(detail => (
                                             <div
                                                 key={detail.id}
-                                                className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2"
+                                                className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2"
                                             >
                                                 <div className="text-xs">
                                                     <span className="font-semibold text-slate-800">
@@ -400,10 +596,10 @@ export default function Index({ alokasi = [], tahun, bulan, canManage = false })
                                                         setCancelItem(detail);
                                                         setCancelError('');
                                                     }}
-                                                    className="rounded-lg p-2 text-red-600 hover:bg-red-50"
+                                                    className="rounded p-1.5 text-rose-600 hover:bg-rose-50"
                                                     title="Batalkan Tanggal"
                                                 >
-                                                    <Trash2 size={16} />
+                                                    <Trash2 size={14} />
                                                 </button>
                                             </div>
                                         ))
@@ -418,7 +614,7 @@ export default function Index({ alokasi = [], tahun, bulan, canManage = false })
 
                         <form
                             onSubmit={book}
-                            className="flex items-center justify-between gap-3 border-t border-slate-100 bg-white p-4"
+                            className="flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3"
                         >
                             <p className="text-xs text-slate-500">
                                 {selectedDate
@@ -434,7 +630,7 @@ export default function Index({ alokasi = [], tahun, bulan, canManage = false })
                                     loading ||
                                     remaining <= 0
                                 }
-                                className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40"
+                                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-40"
                             >
                                 {processing ? 'Menyimpan...' : 'Simpan Perjalanan'}
                             </button>
@@ -444,29 +640,29 @@ export default function Index({ alokasi = [], tahun, bulan, canManage = false })
             )}
 
             {cancelItem && (
-                <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/60 p-4">
-                    <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
-                        <h2 className="flex items-center gap-2 font-bold text-slate-900">
-                            <AlertTriangle size={18} className="text-red-600" />
-                            Batalkan Tanggal Perjalanan?
+                <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+                    <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-5 shadow-xl">
+                        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                            <AlertTriangle size={16} className="text-rose-600" />
+                            <span>Batalkan Tanggal Perjalanan?</span>
                         </h2>
 
-                        <p className="mt-3 text-sm text-slate-600">
+                        <p className="mt-2.5 text-xs leading-relaxed text-slate-600">
                             Tanggal <strong>{dateText(cancelItem.tanggal)}</strong> akan dihapus dan volume alokasi akan dikembalikan.
                         </p>
 
                         {cancelError && (
-                            <p className="mt-2 rounded-lg bg-red-50 p-2 text-xs text-red-600">
+                            <p className="mt-2.5 rounded-md border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
                                 {cancelError}
                             </p>
                         )}
 
-                        <div className="mt-5 flex justify-end gap-2">
+                        <div className="mt-4 flex justify-end gap-2">
                             <button
                                 type="button"
                                 disabled={cancelBusy}
                                 onClick={() => setCancelItem(null)}
-                                className="rounded-lg border px-4 py-2 text-sm font-semibold text-slate-700"
+                                className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                             >
                                 Kembali
                             </button>
@@ -475,7 +671,7 @@ export default function Index({ alokasi = [], tahun, bulan, canManage = false })
                                 type="button"
                                 disabled={cancelBusy}
                                 onClick={cancel}
-                                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                                className="rounded-md bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
                             >
                                 {cancelBusy ? 'Memproses...' : 'Ya, Batalkan'}
                             </button>

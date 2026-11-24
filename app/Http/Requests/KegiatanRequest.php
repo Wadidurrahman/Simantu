@@ -2,10 +2,8 @@
 
 namespace App\Http\Requests;
 
-use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 
 class KegiatanRequest extends FormRequest
 {
@@ -14,82 +12,42 @@ class KegiatanRequest extends FormRequest
         return in_array($this->user()?->role, [
             'super_admin',
             'operator',
+            'ketua_tim',
         ], true);
     }
 
     public function rules(): array
     {
-        $pegawai = $this->route('pegawai');
-        $id = $pegawai instanceof User ? $pegawai->getKey() : null;
-        $membuat = $this->isMethod('post');
+        $tahun = (int) $this->session()->get('tahun_aktif', 0);
 
         return [
-            'nip' => [
-                'required',
-                'string',
-                'regex:/^[0-9]{18}$/',
-                Rule::unique('users', 'nip')->ignore($id),
-            ],
-            'nama_lengkap' => [
-                'required',
-                'string',
-                'max:255',
-            ],
-            'username' => [
-                'nullable',
-                'string',
-                'min:3',
-                'max:255',
-                'regex:/^[a-zA-Z0-9._-]+$/',
-                Rule::unique('users', 'username')->ignore($id),
-            ],
-            'jabatan' => [
-                'required',
-                'string',
-                'max:255',
-                Rule::exists('jabatan', 'nama_jabatan')
+            'tim_id' => [
+                $this->isMethod('post') ? 'required' : 'sometimes',
+                'integer',
+                Rule::exists('tb_tim', 'id')
+                    ->where('tahun', (string) $tahun)
                     ->where('status', 'aktif'),
             ],
-            'nomor_hp' => [
-                'nullable',
-                'string',
-                'max:20',
-            ],
-            'email' => [
-                'nullable',
-                'email',
-                'max:100',
-                Rule::unique('users', 'email')->ignore($id),
-            ],
-            'password' => [
-                $membuat ? 'required' : 'nullable',
-                'string',
-                Password::min(12)
-                    ->mixedCase()
-                    ->numbers()
-                    ->symbols(),
-            ],
-            'is_active' => [
-                'sometimes',
-                'boolean',
-            ],
+            'ur_giat' => ['required', 'string', 'max:255'],
+            'satuan' => ['required', 'string', 'max:50'],
+            'hr_satuan' => ['required', 'numeric', 'min:0'],
+            'tanggal_mulai' => ['nullable', 'date'],
+            'tanggal_selesai' => ['nullable', 'date', 'after_or_equal:tanggal_mulai'],
+            'status' => ['nullable', Rule::in(['draft', 'aktif', 'selesai'])],
+            'is_active' => ['sometimes', 'boolean'],
         ];
     }
 
     public function messages(): array
     {
         return [
-            'nip.required' => 'NIP wajib diisi.',
-            'nip.regex' => 'NIP harus terdiri dari 18 digit angka.',
-            'nip.unique' => 'NIP sudah digunakan pengguna lain.',
-            'nama_lengkap.required' => 'Nama lengkap wajib diisi.',
-            'username.unique' => 'Username sudah digunakan.',
-            'username.regex' => 'Username hanya boleh berisi huruf, angka, titik, garis bawah, dan tanda hubung.',
-            'jabatan.required' => 'Jabatan wajib dipilih.',
-            'jabatan.exists' => 'Jabatan tidak ditemukan atau tidak aktif.',
-            'email.email' => 'Format email tidak valid.',
-            'email.unique' => 'Email sudah digunakan pengguna lain.',
-            'password.required' => 'Password awal wajib diisi.',
+            'tim_id.required' => 'Tim kerja wajib dipilih.',
+            'tim_id.exists' => 'Tim kerja tidak ditemukan atau tidak aktif pada tahun ini.',
+            'ur_giat.required' => 'Uraian kegiatan wajib diisi.',
+            'satuan.required' => 'Satuan kegiatan wajib diisi.',
+            'hr_satuan.required' => 'Rate honor per satuan wajib diisi.',
+            'hr_satuan.min' => 'Rate honor tidak boleh bernilai negatif.',
+            'tanggal_selesai.after_or_equal' => 'Tanggal selesai tidak boleh mendahului tanggal mulai.',
         ];
     }
 }

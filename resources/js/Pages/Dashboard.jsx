@@ -5,17 +5,22 @@ import KpiCards from '@/Components/Dashboard/KpiCards';
 import RecentActivityTable from '@/Components/Dashboard/RecentActivityTable';
 import BudgetAbsorption from '@/Components/Dashboard/BudgetAbsorption';
 
-export default function Dashboard({ kpi, kegiatanTerkini, serapanAnggaran }) {
+export default function Dashboard({ kpi = {}, kegiatanTerkini = [], serapanAnggaran = {} }) {
     return (
         <AuthenticatedLayout>
             <Head title="Dashboard" />
 
-            <div className="w-full min-h-full lg:h-full flex flex-col gap-4">
+            <div className="w-full max-w-full space-y-4 pb-6">
                 <DashboardHeader />
                 <KpiCards kpi={kpi} />
-                <div className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-4 min-h-[420px] lg:min-h-0">
-                    <RecentActivityTable kegiatan={kegiatanTerkini} />
-                    <BudgetAbsorption anggaran={serapanAnggaran} />
+
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+                    <div className="min-w-0 xl:col-span-2">
+                        <RecentActivityTable kegiatan={kegiatanTerkini} />
+                    </div>
+                    <div className="min-w-0">
+                        <BudgetAbsorption anggaran={serapanAnggaran} />
+                    </div>
                 </div>
             </div>
         </AuthenticatedLayout>

@@ -35,14 +35,25 @@ const ALL_COLUMNS = [
 ];
 
 const formatRupiah = (val) =>
-    new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(val || 0));
+    new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        maximumFractionDigits: 0,
+    }).format(Number(val || 0));
 
-export default function InputKemitraan({ filters, timList = [], kegiatanList = [], mitraList = [], pegawaiList = [], items = [], ppkDefault = {} }) {
+export default function InputKemitraan({
+    filters = {},
+    timList = [],
+    kegiatanList = [],
+    mitraList = [],
+    pegawaiList = [],
+    items = [],
+    ppkDefault = {},
+}) {
     const [search, setSearch] = useState('');
     const [searchOpen, setSearchOpen] = useState(false);
     const searchInputRef = useRef(null);
 
-    // Popover tunggal: 'columns' | 'export' | null
     const [activePopover, setActivePopover] = useState(null);
     const toolbarRef = useRef(null);
 
@@ -50,16 +61,17 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
         Object.fromEntries(ALL_COLUMNS.map((c) => [c.key, c.defaultVisible]))
     );
 
-    // Modals
     const [openInputModal, setOpenInputModal] = useState(false);
     const [editingItem, setEditingItem] = useState(null);
     const [openCopyModal, setOpenCopyModal] = useState(false);
     const [bastTarget, setBastTarget] = useState(null);
     const [petugasSearch, setPetugasSearch] = useState('');
 
+    const tahun = filters.tahun || new Date().getFullYear();
+    const bulan = filters.bulan || new Date().getMonth() + 1;
     const hasTimSelected = Boolean(filters.tim_id);
     const selectedTim = timList.find((t) => Number(t.id) === Number(filters.tim_id));
-    const bulanLabel = BULAN_OPTIONS.find((b) => b.value === Number(filters.bulan))?.label || '';
+    const bulanLabel = BULAN_OPTIONS.find((b) => b.value === Number(bulan))?.label || '';
     const namaBulan = bulanLabel.replace(/^\d+\s-\s/, '');
 
     useEffect(() => {
@@ -84,8 +96,8 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
         router.get(
             route('mitra.kemitraan.index'),
             {
-                tahun: filters.tahun,
-                bulan: key === 'bulan' ? value : filters.bulan,
+                tahun,
+                bulan: key === 'bulan' ? value : bulan,
                 tim_id: key === 'tim_id' ? (value || undefined) : (filters.tim_id || undefined),
             },
             { preserveState: true, replace: true }
@@ -143,7 +155,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
         const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = `Kemitraan_${filters.tahun}_Bln${filters.bulan}.csv`;
+        link.download = `Kemitraan_${tahun}_Bln${bulan}.csv`;
         link.click();
     };
 
@@ -158,7 +170,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
         const blob = new Blob([html], { type: 'application/vnd.ms-excel' });
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = `Kemitraan_${filters.tahun}_Bln${filters.bulan}.xls`;
+        link.download = `Kemitraan_${tahun}_Bln${bulan}.xls`;
         link.click();
     };
 
@@ -180,7 +192,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                 th { background: #f1f5f9; }
             </style></head><body>
             <h3>Daftar Kegiatan Mitra — BPS Kota Probolinggo</h3>
-            <p>Bulan: ${bulanLabel} ${filters.tahun} ${selectedTim ? `• Tim: ${selectedTim.nama_tim}` : ''}</p>
+            <p>Bulan: ${bulanLabel} ${tahun} ${selectedTim ? `• Tim: ${selectedTim.nama_tim}` : ''}</p>
             <table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>
             <script>window.onload = () => { window.print(); }</script>
             </body></html>
@@ -189,8 +201,8 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
     };
 
     const form = useForm({
-        tahun: filters.tahun,
-        bulan: filters.bulan,
+        tahun,
+        bulan,
         kegiatan_id: '',
         tipe_petugas: 'mitra',
         mitra_id: '',
@@ -207,8 +219,8 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
         setPetugasSearch('');
         form.reset();
         form.setData({
-            tahun: filters.tahun,
-            bulan: filters.bulan,
+            tahun,
+            bulan,
             kegiatan_id: kegiatanList[0]?.id || '',
             tipe_petugas: 'mitra',
             mitra_id: '',
@@ -277,9 +289,9 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
     };
 
     const copyForm = useForm({
-        tahun: filters.tahun,
-        dari_bulan: Number(filters.bulan) > 1 ? Number(filters.bulan) - 1 : 1,
-        ke_bulan: Number(filters.bulan),
+        tahun,
+        dari_bulan: Number(bulan) > 1 ? Number(bulan) - 1 : 1,
+        ke_bulan: Number(bulan),
         tim_id: filters.tim_id || '',
         kegiatan_id: '',
     });
@@ -287,9 +299,9 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
     const openCopy = () => {
         if (!hasTimSelected) return;
         copyForm.setData({
-            tahun: filters.tahun,
-            dari_bulan: Number(filters.bulan) > 1 ? Number(filters.bulan) - 1 : 1,
-            ke_bulan: Number(filters.bulan),
+            tahun,
+            dari_bulan: Number(bulan) > 1 ? Number(bulan) - 1 : 1,
+            ke_bulan: Number(bulan),
             tim_id: filters.tim_id,
             kegiatan_id: '',
         });
@@ -365,39 +377,34 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
         <AuthenticatedLayout>
             <Head title="Input Kemitraan" />
 
-            <div className="rounded-xl border border-slate-200 bg-white">
-                {/* HEADER BAR: JUDUL + PILIHAN BULAN & TIM LANGSUNG TERLIHAT + TOMBOL AKSI */}
+            <div className="rounded-lg border border-slate-200 bg-white shadow-sm">
                 <div ref={toolbarRef} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
-                    {/* Sisi Kiri: Judul & Ringkasan */}
                     <div>
-                        <h1 className="text-[15px] font-semibold text-slate-900">Input Kemitraan</h1>
+                        <h1 className="text-sm font-semibold tracking-tight text-slate-900">Input Kemitraan</h1>
                         <p className="mt-0.5 text-xs text-slate-500">
-                            Tahun {filters.tahun} • {filteredItems.length} petugas • Total{' '}
+                            Tahun {tahun} • {filteredItems.length} petugas • Total{' '}
                             <strong className="font-semibold text-slate-800">{formatRupiah(totalHonorFiltered)}</strong>
                         </p>
                     </div>
 
-                    {/* Sisi Kanan: Dropdown Bulan & Tim Langsung + Search + Kolom + Export + Copy + Tambah */}
                     <div className="flex flex-wrap items-center gap-2">
-                        {/* Dropdown Bulan Langsung */}
                         <select
-                            value={filters.bulan}
+                            value={bulan}
                             onChange={(e) => handleFilterChange('bulan', e.target.value)}
                             aria-label="Bulan Kegiatan"
-                            className="h-8 rounded-lg border-slate-300 py-0 pl-2.5 pr-7 text-xs font-medium text-slate-700 focus:border-blue-600 focus:ring-blue-600"
+                            className="h-8 rounded-md border-slate-300 py-0 pl-2.5 pr-7 text-xs font-medium text-slate-700 focus:border-blue-600 focus:ring-blue-600"
                         >
                             {BULAN_OPTIONS.map((b) => (
                                 <option key={b.value} value={b.value}>{b.label}</option>
                             ))}
                         </select>
 
-                        {/* Dropdown Tim Kerja Langsung (Syarat aktif Copy & Tambah) */}
                         <select
                             value={filters.tim_id || ''}
                             onChange={(e) => handleFilterChange('tim_id', e.target.value)}
                             aria-label="Tim Kerja"
                             style={{ minWidth: '210px' }}
-                            className={`h-8 rounded-lg py-0 pl-2.5 pr-7 text-xs font-medium focus:border-blue-600 focus:ring-blue-600 ${
+                            className={`h-8 rounded-md py-0 pl-2.5 pr-7 text-xs font-medium focus:border-blue-600 focus:ring-blue-600 ${
                                 !hasTimSelected
                                     ? 'border-amber-400 bg-amber-50/60 text-amber-900'
                                     : 'border-slate-300 text-slate-800'
@@ -409,7 +416,6 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                             ))}
                         </select>
 
-                        {/* Search Icon Expandable */}
                         {searchOpen || search ? (
                             <div className="relative flex items-center">
                                 <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
@@ -421,7 +427,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                     onBlur={() => { if (!search) setSearchOpen(false); }}
                                     placeholder="Cari nama / kegiatan..."
                                     style={{ width: '190px' }}
-                                    className="h-8 rounded-lg border-slate-300 pl-8 pr-7 text-xs text-slate-800 focus:border-blue-600 focus:ring-blue-600"
+                                    className="h-8 rounded-md border-slate-300 pl-8 pr-7 text-xs text-slate-800 focus:border-blue-600 focus:ring-blue-600"
                                 />
                                 <button
                                     type="button"
@@ -436,21 +442,20 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                 type="button"
                                 onClick={() => setSearchOpen(true)}
                                 title="Cari petugas atau kegiatan"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                             >
                                 <Search className="h-3.5 w-3.5" />
                             </button>
                         )}
 
-                        {/* Popover Kolom */}
                         <div className="relative">
                             <button
                                 type="button"
                                 onClick={() => togglePopover('columns')}
-                                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
+                                className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition ${
                                     activePopover === 'columns'
-                                        ? 'border-slate-300 bg-slate-100 text-slate-900'
-                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                        ? 'border-slate-400 bg-slate-100 text-slate-900'
+                                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                                 }`}
                             >
                                 <Columns3 className="h-3.5 w-3.5" />
@@ -460,7 +465,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                             {activePopover === 'columns' && (
                                 <div
                                     style={{ width: '230px' }}
-                                    className="absolute right-0 z-40 mt-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xl"
+                                    className="absolute right-0 z-40 mt-1.5 rounded-md border border-slate-200 bg-white p-3 shadow-lg"
                                 >
                                     <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-1.5">
                                         <span className="text-[11px] font-semibold text-slate-700">Tampilkan &amp; Export Kolom</span>
@@ -469,7 +474,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                         </button>
                                     </div>
 
-                                    <label className="mb-1 flex cursor-pointer items-center gap-2 rounded-md bg-slate-50 px-2 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100">
+                                    <label className="mb-1 flex cursor-pointer items-center gap-2 rounded bg-slate-50 px-2 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100">
                                         <input
                                             type="checkbox"
                                             checked={isAllSelected}
@@ -481,7 +486,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
 
                                     <div className="max-h-52 space-y-0.5 overflow-y-auto pt-0.5">
                                         {ALL_COLUMNS.map((col) => (
-                                            <label key={col.key} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs text-slate-700 hover:bg-slate-50">
+                                            <label key={col.key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs text-slate-700 hover:bg-slate-50">
                                                 <input
                                                     type="checkbox"
                                                     checked={Boolean(visibleCols[col.key])}
@@ -496,15 +501,14 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                             )}
                         </div>
 
-                        {/* Popover Export */}
                         <div className="relative">
                             <button
                                 type="button"
                                 onClick={() => togglePopover('export')}
-                                className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition ${
+                                className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition ${
                                     activePopover === 'export'
-                                        ? 'border-slate-300 bg-slate-100 text-slate-900'
-                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                        ? 'border-slate-400 bg-slate-100 text-slate-900'
+                                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                                 }`}
                             >
                                 <Download className="h-3.5 w-3.5" />
@@ -515,7 +519,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                             {activePopover === 'export' && (
                                 <div
                                     style={{ width: '200px' }}
-                                    className="absolute right-0 z-40 mt-2 rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl"
+                                    className="absolute right-0 z-40 mt-1.5 rounded-md border border-slate-200 bg-white py-1.5 shadow-lg"
                                 >
                                     <div className="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                                         Format ({activeColumns.length} Kolom)
@@ -548,15 +552,14 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                             )}
                         </div>
 
-                        {/* Tombol Copy (Aktif hanya jika Tim sudah dipilih) */}
                         <button
                             type="button"
                             disabled={!hasTimSelected}
                             onClick={openCopy}
                             title={!hasTimSelected ? 'Pilih Tim Kerja terlebih dahulu' : 'Salin penugasan dari bulan lain'}
-                            className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
+                            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition ${
                                 hasTimSelected
-                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                    ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                                     : 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400'
                             }`}
                         >
@@ -564,13 +567,12 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                             <span>Copy</span>
                         </button>
 
-                        {/* Tombol + Tambah (Aktif hanya jika Tim sudah dipilih) */}
                         <button
                             type="button"
                             disabled={!hasTimSelected}
                             onClick={openCreateModal}
                             title={!hasTimSelected ? 'Pilih Tim Kerja terlebih dahulu' : 'Tambah penugasan baru'}
-                            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition ${
+                            className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold transition ${
                                 hasTimSelected
                                     ? 'bg-blue-600 text-white shadow-sm hover:bg-blue-700'
                                     : 'cursor-not-allowed bg-slate-100 text-slate-400'
@@ -582,11 +584,10 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                     </div>
                 </div>
 
-                {/* TABEL DATA */}
                 <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-left text-xs">
                         <thead>
-                            <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                            <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                                 {activeColumns.map((col) => (
                                     <th key={col.key} className="px-4 py-2.5 whitespace-nowrap">{col.label}</th>
                                 ))}
@@ -604,8 +605,8 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                             if (col.key === 'nama') {
                                                 return (
                                                     <td key={col.key} className="px-4 py-2.5">
-                                                        <span className="font-medium text-slate-900">{row.nama_petugas}</span>
-                                                        <span className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${row.tipe_petugas === 'mitra' ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200/70' : 'bg-sky-50 text-sky-700 ring-1 ring-sky-200/70'}`}>
+                                                        <span className="font-semibold text-slate-900">{row.nama_petugas}</span>
+                                                        <span className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${row.tipe_petugas === 'mitra' ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200' : 'bg-sky-50 text-sky-700 ring-1 ring-sky-200'}`}>
                                                             {row.tipe_petugas}
                                                         </span>
                                                     </td>
@@ -615,14 +616,14 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                             if (col.key === 'kegiatan') {
                                                 return (
                                                     <td key={col.key} className="px-4 py-2.5">
-                                                        <span className="font-mono text-[11px] font-semibold text-blue-600">[{row.kd_giat}]</span>{' '}
+                                                        <span className="font-mono text-[11px] font-semibold text-blue-700">[{row.kd_giat}]</span>{' '}
                                                         <span className="text-slate-700">{row.ur_giat}</span>
                                                     </td>
                                                 );
                                             }
                                             if (col.key === 'satuan') return <td key={col.key} className="px-4 py-2.5 text-slate-500">{row.satuan}</td>;
                                             if (col.key === 'hr_satuan') return <td key={col.key} className="px-4 py-2.5 text-slate-600 whitespace-nowrap">{formatRupiah(row.hr_satuan)}</td>;
-                                            if (col.key === 'vol') return <td key={col.key} className="px-4 py-2.5 font-medium text-slate-800">{row.vol}</td>;
+                                            if (col.key === 'vol') return <td key={col.key} className="px-4 py-2.5 font-semibold text-slate-800">{row.vol}</td>;
                                             if (col.key === 'jml_hr') return <td key={col.key} className="px-4 py-2.5 font-semibold text-slate-900 whitespace-nowrap">{formatRupiah(row.jml_hr)}</td>;
                                             return null;
                                         })}
@@ -632,7 +633,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                                 <button
                                                     type="button"
                                                     onClick={() => openBastModal(row)}
-                                                    className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50/70 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
+                                                    className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
                                                     title="Cetak / Unduh BAST"
                                                 >
                                                     <FileCheck2 className="h-3 w-3" />
@@ -641,7 +642,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                                 <button
                                                     type="button"
                                                     onClick={() => openEditModal(row)}
-                                                    className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-amber-600"
+                                                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-amber-600"
                                                     title="Edit"
                                                 >
                                                     <Edit3 className="h-3.5 w-3.5" />
@@ -649,7 +650,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                                 <button
                                                     type="button"
                                                     onClick={() => handleDelete(row)}
-                                                    className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-rose-600"
+                                                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-rose-600"
                                                     title="Hapus"
                                                 >
                                                     <Trash2 className="h-3.5 w-3.5" />
@@ -682,16 +683,15 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                 </div>
             </div>
 
-            {/* MODAL INPUT / EDIT KEMITRAAN */}
             {openInputModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-                    <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
+                    <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-5 shadow-xl">
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                             <div>
                                 <h2 className="text-sm font-semibold text-slate-900">
                                     {editingItem ? 'Edit Penugasan' : 'Tambah Penugasan Kemitraan'}
                                 </h2>
-                                <p className="text-xs text-slate-500">{bulanLabel} {filters.tahun} • {selectedTim?.nama_tim}</p>
+                                <p className="text-xs text-slate-500">{bulanLabel} {tahun} • {selectedTim?.nama_tim}</p>
                             </div>
                             <button type="button" onClick={() => setOpenInputModal(false)} className="text-slate-400 hover:text-slate-700">
                                 <X className="h-4 w-4" />
@@ -705,7 +705,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                     disabled={Boolean(editingItem)}
                                     value={form.data.kegiatan_id}
                                     onChange={(e) => handleSelectKegiatan(e.target.value)}
-                                    className="w-full rounded-lg border-slate-300 text-xs disabled:bg-slate-100"
+                                    className="w-full rounded-md border-slate-300 text-xs disabled:bg-slate-100"
                                     required
                                 >
                                     <option value="">-- Pilih Kegiatan --</option>
@@ -722,7 +722,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                 <>
                                     <div>
                                         <label className="mb-1 block text-xs font-medium text-slate-700">Jenis Petugas</label>
-                                        <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-100 p-1">
+                                        <div className="grid grid-cols-2 gap-1.5 rounded-md bg-slate-100 p-1">
                                             {['mitra', 'organik'].map((tipe) => (
                                                 <button
                                                     key={tipe}
@@ -731,7 +731,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                                         form.setData((prev) => ({ ...prev, tipe_petugas: tipe, mitra_id: '', user_id: '' }));
                                                         setPetugasSearch('');
                                                     }}
-                                                    className={`rounded-md py-1 text-xs font-medium transition ${
+                                                    className={`rounded py-1 text-xs font-medium transition ${
                                                         form.data.tipe_petugas === tipe ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
                                                     }`}
                                                 >
@@ -750,14 +750,14 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                             value={petugasSearch}
                                             onChange={(e) => setPetugasSearch(e.target.value)}
                                             placeholder="Ketik nama / ID SOBAT / NIP..."
-                                            className="mb-1.5 w-full rounded-lg border-slate-300 py-1.5 text-xs"
+                                            className="mb-1.5 w-full rounded-md border-slate-300 py-1.5 text-xs"
                                         />
                                         <select
                                             value={form.data.tipe_petugas === 'mitra' ? form.data.mitra_id : form.data.user_id}
                                             onChange={(e) =>
                                                 form.setData(form.data.tipe_petugas === 'mitra' ? 'mitra_id' : 'user_id', e.target.value)
                                             }
-                                            className="w-full rounded-lg border-slate-300 text-xs"
+                                            className="w-full rounded-md border-slate-300 text-xs"
                                             required
                                         >
                                             <option value="">-- Pilih Nama ({filteredPetugasOptions.length}) --</option>
@@ -783,7 +783,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                         type="text"
                                         value={form.data.satuan}
                                         onChange={(e) => form.setData('satuan', e.target.value)}
-                                        className="w-full rounded-lg border-slate-300 text-xs"
+                                        className="w-full rounded-md border-slate-300 text-xs"
                                         required
                                     />
                                 </div>
@@ -793,7 +793,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                         type="number"
                                         value={form.data.hr_satuan}
                                         onChange={(e) => form.setData('hr_satuan', e.target.value)}
-                                        className="w-full rounded-lg border-slate-300 text-xs"
+                                        className="w-full rounded-md border-slate-300 text-xs"
                                         required
                                     />
                                 </div>
@@ -804,7 +804,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                         min="1"
                                         value={form.data.vol}
                                         onChange={(e) => form.setData('vol', e.target.value)}
-                                        className="w-full rounded-lg border-slate-300 text-xs font-semibold"
+                                        className="w-full rounded-md border-slate-300 text-xs font-semibold"
                                         required
                                     />
                                 </div>
@@ -820,7 +820,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                             </div>
 
                             <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
-                                <button type="button" onClick={() => setOpenInputModal(false)} className="rounded-lg border border-slate-300 px-3.5 py-1.5 text-xs font-medium text-slate-700">
+                                <button type="button" onClick={() => setOpenInputModal(false)} className="rounded-md border border-slate-300 px-3.5 py-1.5 text-xs font-medium text-slate-700">
                                     Batal
                                 </button>
                                 {!editingItem && (
@@ -828,7 +828,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                         type="button"
                                         disabled={form.processing}
                                         onClick={(e) => submitForm(e, true)}
-                                        className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
+                                        className="rounded-md bg-emerald-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
                                     >
                                         Simpan &amp; Tambah Lagi
                                     </button>
@@ -836,7 +836,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                 <button
                                     type="submit"
                                     disabled={form.processing}
-                                    className="rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                                    className="rounded-md bg-blue-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
                                 >
                                     {form.processing ? 'Menyimpan...' : 'Simpan'}
                                 </button>
@@ -846,12 +846,11 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                 </div>
             )}
 
-            {/* MODAL COPY PENUGASAN BULAN */}
             {openCopyModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-                    <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
+                    <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-5 shadow-xl">
                         <h2 className="text-sm font-semibold text-slate-900">Copy Penugasan Antar Bulan</h2>
-                        <p className="mt-0.5 text-xs text-slate-500">{selectedTim?.nama_tim} • Tahun {filters.tahun}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">{selectedTim?.nama_tim} • Tahun {tahun}</p>
 
                         <form
                             onSubmit={(e) => {
@@ -869,7 +868,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                     <select
                                         value={copyForm.data.dari_bulan}
                                         onChange={(e) => copyForm.setData('dari_bulan', e.target.value)}
-                                        className="w-full rounded-lg border-slate-300 text-xs"
+                                        className="w-full rounded-md border-slate-300 text-xs"
                                     >
                                         {BULAN_OPTIONS.map((b) => (
                                             <option key={b.value} value={b.value}>{b.label}</option>
@@ -881,7 +880,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                     <select
                                         value={copyForm.data.ke_bulan}
                                         onChange={(e) => copyForm.setData('ke_bulan', e.target.value)}
-                                        className="w-full rounded-lg border-slate-300 text-xs"
+                                        className="w-full rounded-md border-slate-300 text-xs"
                                     >
                                         {BULAN_OPTIONS.map((b) => (
                                             <option key={b.value} value={b.value}>{b.label}</option>
@@ -895,7 +894,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                                 <select
                                     value={copyForm.data.kegiatan_id}
                                     onChange={(e) => copyForm.setData('kegiatan_id', e.target.value)}
-                                    className="w-full rounded-lg border-slate-300 text-xs"
+                                    className="w-full rounded-md border-slate-300 text-xs"
                                 >
                                     <option value="">Semua Kegiatan Tim Ini</option>
                                     {kegiatanList.map((k) => (
@@ -907,10 +906,10 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                             {copyForm.errors.dari_bulan && <p className="text-xs text-rose-600">{copyForm.errors.dari_bulan}</p>}
 
                             <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
-                                <button type="button" onClick={() => setOpenCopyModal(false)} className="rounded-lg border border-slate-300 px-3.5 py-1.5 text-xs font-medium">
+                                <button type="button" onClick={() => setOpenCopyModal(false)} className="rounded-md border border-slate-300 px-3.5 py-1.5 text-xs font-medium">
                                     Batal
                                 </button>
-                                <button type="submit" disabled={copyForm.processing} className="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-emerald-700">
+                                <button type="submit" disabled={copyForm.processing} className="rounded-md bg-emerald-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-emerald-700">
                                     Salin Data
                                 </button>
                             </div>
@@ -921,7 +920,7 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
 
             {bastTarget && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-                    <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
+                    <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-5 shadow-xl">
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                             <div>
                                 <h2 className="text-sm font-semibold text-slate-900">Cetak BAST</h2>
@@ -936,50 +935,50 @@ export default function InputKemitraan({ filters, timList = [], kegiatanList = [
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
                                     <label className="mb-1 block text-xs font-medium text-slate-700">Nomor SPT</label>
-                                    <input type="text" value={bastForm.data.no_spt} onChange={(e) => bastForm.setData('no_spt', e.target.value)} className="w-full rounded-lg border-slate-300 text-xs" required />
+                                    <input type="text" value={bastForm.data.no_spt} onChange={(e) => bastForm.setData('no_spt', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
                                 </div>
                                 <div>
                                     <label className="mb-1 block text-xs font-medium text-slate-700">Tanggal SPT</label>
-                                    <input type="date" value={bastForm.data.tgl_spt} onChange={(e) => bastForm.setData('tgl_spt', e.target.value)} className="w-full rounded-lg border-slate-300 text-xs" required />
+                                    <input type="date" value={bastForm.data.tgl_spt} onChange={(e) => bastForm.setData('tgl_spt', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
                                 </div>
                             </div>
 
                             <div className="grid grid-cols-3 gap-2.5">
                                 <div>
                                     <label className="mb-1 block text-xs font-medium text-slate-700">Hari BAST</label>
-                                    <input type="text" value={bastForm.data.hari} onChange={(e) => bastForm.setData('hari', e.target.value)} className="w-full rounded-lg border-slate-300 text-xs" required />
+                                    <input type="text" value={bastForm.data.hari} onChange={(e) => bastForm.setData('hari', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
                                 </div>
                                 <div>
                                     <label className="mb-1 block text-xs font-medium text-slate-700">Terbilang Tanggal</label>
-                                    <input type="text" placeholder="Dua Puluh" value={bastForm.data.tanggalindo} onChange={(e) => bastForm.setData('tanggalindo', e.target.value)} className="w-full rounded-lg border-slate-300 text-xs" required />
+                                    <input type="text" placeholder="Dua Puluh" value={bastForm.data.tanggalindo} onChange={(e) => bastForm.setData('tanggalindo', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
                                 </div>
                                 <div>
                                     <label className="mb-1 block text-xs font-medium text-slate-700">Tanggal BAST</label>
-                                    <input type="date" value={bastForm.data.tgl_bast} onChange={(e) => bastForm.setData('tgl_bast', e.target.value)} className="w-full rounded-lg border-slate-300 text-xs" required />
+                                    <input type="date" value={bastForm.data.tgl_bast} onChange={(e) => bastForm.setData('tgl_bast', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
                                 </div>
                             </div>
 
                             <div>
                                 <label className="mb-1 block text-xs font-medium text-slate-700">Nama Ketua Tim</label>
-                                <input type="text" value={bastForm.data.nm_katim} onChange={(e) => bastForm.setData('nm_katim', e.target.value)} className="w-full rounded-lg border-slate-300 text-xs" required />
+                                <input type="text" value={bastForm.data.nm_katim} onChange={(e) => bastForm.setData('nm_katim', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
                             </div>
 
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
                                     <label className="mb-1 block text-xs font-medium text-slate-700">Nama PPK</label>
-                                    <input type="text" value={bastForm.data.nm_ppk} onChange={(e) => bastForm.setData('nm_ppk', e.target.value)} className="w-full rounded-lg border-slate-300 text-xs" required />
+                                    <input type="text" value={bastForm.data.nm_ppk} onChange={(e) => bastForm.setData('nm_ppk', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
                                 </div>
                                 <div>
                                     <label className="mb-1 block text-xs font-medium text-slate-700">NIP PPK</label>
-                                    <input type="text" value={bastForm.data.nip_ppk} onChange={(e) => bastForm.setData('nip_ppk', e.target.value)} className="w-full rounded-lg border-slate-300 text-xs" required />
+                                    <input type="text" value={bastForm.data.nip_ppk} onChange={(e) => bastForm.setData('nip_ppk', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
                                 </div>
                             </div>
 
                             <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
-                                <button type="button" onClick={() => setBastTarget(null)} className="rounded-lg border border-slate-300 px-3.5 py-1.5 text-xs font-medium">
+                                <button type="button" onClick={() => setBastTarget(null)} className="rounded-md border border-slate-300 px-3.5 py-1.5 text-xs font-medium">
                                     Batal
                                 </button>
-                                <button type="submit" className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
+                                <button type="submit" className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
                                     <Download className="h-3.5 w-3.5" />
                                     <span>Unduh BAST (.docx)</span>
                                 </button>

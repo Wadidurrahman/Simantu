@@ -6,32 +6,36 @@ import UpdateProfileInformationForm from './Partials/UpdateProfileInformationFor
 
 export default function Edit({ mustVerifyEmail, status }) {
     return (
-        <AuthenticatedLayout
-            header={
-                <h2 className="text-xl font-semibold leading-tight text-gray-800">
-                    Profile
-                </h2>
-            }
-        >
-            <Head title="Profile" />
+        <AuthenticatedLayout>
+            <Head title="Pengaturan Profil" />
 
-            <div className="py-12">
-                <div className="mx-auto max-w-7xl space-y-6 sm:px-6 lg:px-8">
-                    <div className="bg-white p-4 shadow sm:rounded-lg sm:p-8">
+            <div className="flex w-full max-w-full flex-col justify-between gap-3 lg:h-[calc(100vh-5.75rem)] lg:overflow-hidden">
+                <div className="flex shrink-0 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                        <h1 className="text-base font-semibold tracking-tight text-slate-900">
+                            Pengaturan Profil
+                        </h1>
+                        <p className="text-xs text-slate-500">
+                            Kelola informasi akun, alamat email, dan keamanan kata sandi Anda
+                        </p>
+                    </div>
+                </div>
+
+                <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-2">
+                    <div className="min-h-0 rounded-lg border border-slate-200 bg-white shadow-xs">
                         <UpdateProfileInformationForm
                             mustVerifyEmail={mustVerifyEmail}
                             status={status}
-                            className="max-w-xl"
                         />
                     </div>
 
-                    <div className="bg-white p-4 shadow sm:rounded-lg sm:p-8">
-                        <UpdatePasswordForm className="max-w-xl" />
+                    <div className="min-h-0 rounded-lg border border-slate-200 bg-white shadow-xs">
+                        <UpdatePasswordForm />
                     </div>
+                </div>
 
-                    <div className="bg-white p-4 shadow sm:rounded-lg sm:p-8">
-                        <DeleteUserForm className="max-w-xl" />
-                    </div>
+                <div className="shrink-0 rounded-lg border border-rose-200 bg-white shadow-xs">
+                    <DeleteUserForm />
                 </div>
             </div>
         </AuthenticatedLayout>

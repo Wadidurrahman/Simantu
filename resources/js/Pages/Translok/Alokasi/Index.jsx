@@ -1,11 +1,20 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
-import { Plus, Search, Pencil, Trash2, X, CalendarDays, CalendarOff, Users, Wallet, ClipboardList, AlertTriangle, RotateCcw } from 'lucide-react';
+import { Plus, Search, Pencil, Trash2, X, CalendarOff, AlertTriangle, RotateCcw, Columns3 } from 'lucide-react';
 
 const bulanOptions = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
+
+const ALL_COLUMNS = [
+    { key: 'pegawai', label: 'Pegawai', defaultVisible: true },
+    { key: 'kegiatan', label: 'Kegiatan Translok', defaultVisible: true },
+    { key: 'periode', label: 'Periode', defaultVisible: true },
+    { key: 'volume', label: 'Volume', defaultVisible: true },
+    { key: 'anggaran', label: 'Estimasi Anggaran', defaultVisible: true },
+    { key: 'realisasi', label: 'Realisasi', defaultVisible: true },
 ];
 
 const number = value => new Intl.NumberFormat('id-ID').format(Number(value) || 0);
@@ -24,6 +33,16 @@ export default function Index({
 }) {
     const [search, setSearch] = useState('');
     const [filterTim, setFilterTim] = useState('');
+    const [jumpNo, setJumpNo] = useState('');
+    const [highlightedId, setHighlightedId] = useState(null);
+    const [colOpen, setColOpen] = useState(false);
+    const toolbarRef = useRef(null);
+    const rowRefs = useRef({});
+
+    const [visibleCols, setVisibleCols] = useState(() =>
+        Object.fromEntries(ALL_COLUMNS.map(c => [c.key, c.defaultVisible]))
+    );
+
     const [open, setOpen] = useState(false);
     const [openTglOff, setOpenTglOff] = useState(false);
     const [editing, setEditing] = useState(null);
@@ -40,12 +59,26 @@ export default function Index({
         volume: 1,
         catatan: '',
     });
+
     const tglOffForm = useForm({
         tanggal: '',
         keterangan: '',
     });
 
-    const teams = useMemo(() => [...new Set(masters.map(item => item.tim).filter(Boolean))].sort(), [masters]);
+    useEffect(() => {
+        const handleClickOutside = e => {
+            if (toolbarRef.current && !toolbarRef.current.contains(e.target)) {
+                setColOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    const teams = useMemo(
+        () => [...new Set(masters.map(item => item.tim).filter(Boolean))].sort(),
+        [masters]
+    );
 
     const filtered = useMemo(() => {
         const keyword = search.trim().toLowerCase();
@@ -61,20 +94,56 @@ export default function Index({
         });
     }, [alokasi, search, filterTim]);
 
-    const statistics = useMemo(() => ({
-        total: filtered.length,
-        pegawai: new Set(filtered.map(item => item.pegawai_id)).size,
-        volume: filtered.reduce((sum, item) => sum + Number(item.volume), 0),
-        anggaran: filtered.reduce((sum, item) => {
-            // Cari rate dari master terkait untuk estimasi anggaran
-            const masterTerkait = masters.find(m => m.id === item.translok_master_id);
-            const rate = masterTerkait ? Number(masterTerkait.rate) : 0;
-            return sum + (Number(item.volume) * rate);
-        }, 0),
-    }), [filtered, masters]);
+    const jumpToNumber = rawNo => {
+        const targetNo = Number(rawNo);
+        if (!targetNo || targetNo < 1 || targetNo > filtered.length) return;
+        const targetItem = filtered[targetNo - 1];
+        if (!targetItem) return;
+
+        setHighlightedId(targetItem.id);
+        const el = rowRefs.current[targetItem.id];
+        if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        window.clearTimeout(jumpToNumber._timer);
+        jumpToNumber._timer = window.setTimeout(() => {
+            setHighlightedId(prev => (prev === targetItem.id ? null : prev));
+        }, 1600);
+    };
+
+    const handleJumpChange = e => {
+        const val = e.target.value.replace(/\D/g, '');
+        setJumpNo(val);
+        if (val) {
+            jumpToNumber(val);
+        }
+    };
+
+    const handleJumpSubmit = e => {
+        e.preventDefault();
+        if (!jumpNo || filtered.length === 0) return;
+        const targetNo = Math.min(Math.max(1, Number(jumpNo)), filtered.length);
+        setJumpNo(String(targetNo));
+        jumpToNumber(targetNo);
+    };
+
+    const activeColumns = useMemo(
+        () => ALL_COLUMNS.filter(c => visibleCols[c.key]),
+        [visibleCols]
+    );
+
+    const isAllSelected = ALL_COLUMNS.every(c => visibleCols[c.key]);
+
+    const toggleAllColumns = () => {
+        const nextVal = !isAllSelected;
+        setVisibleCols(Object.fromEntries(ALL_COLUMNS.map(c => [c.key, nextVal])));
+    };
+
+    const toggleColumn = key => {
+        setVisibleCols(prev => ({ ...prev, [key]: !prev[key] }));
+    };
 
     const selectedMaster = masters.find(item => item.id === Number(data.translok_master_id));
-
     const current = editing ? alokasi.find(item => item.id === editing) : null;
 
     const pegawaiVolume = alokasi
@@ -82,7 +151,6 @@ export default function Index({
         .reduce((sum, item) => sum + Number(item.volume), 0);
 
     const maxPegawai = Math.max(0, 16 - pegawaiVolume);
-
     const maxMaster = selectedMaster
         ? Number(selectedMaster.sisa_volume) + Number(current?.volume || 0)
         : 0;
@@ -105,10 +173,7 @@ export default function Index({
     const openEdit = item => {
         setEditing(item.id);
         clearErrors();
-
-        // Ambil bulan dari tanggal mulai
         const itemBulan = item.tanggal_mulai ? item.tanggal_mulai.substring(5, 7) : String(bulan).padStart(2, '0');
-
         setData({
             bulan: itemBulan,
             translok_master_id: item.translok_master_id,
@@ -168,18 +233,18 @@ export default function Index({
         });
     };
 
-    const fieldClass = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-slate-500 focus:ring-2 focus:ring-slate-100 disabled:bg-slate-50 disabled:text-slate-500';
-    const labelClass = 'mb-1.5 block text-xs font-semibold text-slate-700';
+    const fieldClass = 'w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-600 focus:ring-1 focus:ring-blue-600 disabled:bg-slate-50 disabled:text-slate-500';
+    const labelClass = 'mb-1 block text-xs font-semibold text-slate-700';
 
     return (
         <AuthenticatedLayout>
             <Head title={`Alokasi Translok ${tahun}`} />
 
-            <div className="space-y-5 pb-8">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                        <h1 className="text-xl font-bold tracking-tight text-slate-900">Alokasi Translok</h1>
-                        <p className="mt-1 text-sm text-slate-500">Pengelolaan alokasi volume perjalanan dinas pegawai tahun {tahun}</p>
+            <div className="w-full max-w-full space-y-4 pb-6">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                        <h1 className="text-base font-semibold tracking-tight text-slate-900">Alokasi Translok</h1>
+                        <p className="mt-0.5 text-xs text-slate-500">Pengelolaan alokasi volume perjalanan dinas pegawai tahun {tahun}</p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -189,140 +254,236 @@ export default function Index({
                                 tglOffForm.clearErrors();
                                 setOpenTglOff(true);
                             }}
-                            className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                         >
-                            <CalendarOff size={16} className="text-rose-600" />
+                            <CalendarOff size={14} className="text-rose-600" />
                             <span>Tanggal OFF</span>
                             {tanggalOff.length > 0 && (
-                                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-700">
+                                <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-bold text-rose-700">
                                     {tanggalOff.length}
                                 </span>
                             )}
                         </button>
 
                         {canManage && (
-                            <button type="button" onClick={openAdd} className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800">
-                                <Plus size={16} />
-                                Tambah Alokasi
+                            <button
+                                type="button"
+                                onClick={openAdd}
+                                className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-blue-600 px-3.5 text-xs font-semibold text-white transition hover:bg-blue-700"
+                            >
+                                <Plus size={14} />
+                                <span>Tambah Alokasi</span>
                             </button>
                         )}
                     </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-                    {[
-                        { label: 'Total Alokasi', value: number(statistics.total), icon: ClipboardList },
-                        { label: 'Pegawai Terlibat', value: number(statistics.pegawai), icon: Users },
-                        { label: 'Total Volume', value: number(statistics.volume), icon: CalendarDays },
-                        { label: 'Estimasi Anggaran', value: money(statistics.anggaran), icon: Wallet },
-                    ].map(item => (
-                        <div key={item.label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                            <div className="flex items-center justify-between gap-2">
-                                <p className="text-xs font-medium text-slate-500">{item.label}</p>
-                                <item.icon size={16} className="text-slate-400" />
+                <div className="relative w-full rounded-lg border border-slate-200 bg-white shadow-sm">
+                    <div ref={toolbarRef} className="flex flex-col gap-2.5 border-b border-slate-200 p-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-4">
+                            <div className="relative sm:col-span-2">
+                                <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                                <input
+                                    value={search}
+                                    onChange={event => setSearch(event.target.value)}
+                                    placeholder="Cari nama pegawai, NIP, atau kegiatan..."
+                                    className={`${fieldClass} pl-8`}
+                                />
                             </div>
-                            <p className="mt-3 text-xl font-bold tracking-tight text-slate-900">{item.value}</p>
-                        </div>
-                    ))}
-                </div>
 
-                <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-                    <div className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-center">
-                        <div className="relative flex-1">
-                            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                            <input
-                                value={search}
-                                onChange={event => setSearch(event.target.value)}
-                                placeholder="Cari nama pegawai, NIP, atau kegiatan..."
-                                className={`${fieldClass} pl-9`}
-                            />
+                            <select value={filterTim} onChange={event => setFilterTim(event.target.value)} className={fieldClass}>
+                                <option value="">Semua Tim</option>
+                                {teams.map(value => <option key={value} value={value}>Tim {value}</option>)}
+                            </select>
+
+                            <select value={bulan} onChange={event => changeMonth(event.target.value)} className={fieldClass}>
+                                {bulanOptions.map((name, index) => {
+                                    const value = String(index + 1).padStart(2, '0');
+                                    return <option key={value} value={value}>{name} {tahun}</option>;
+                                })}
+                            </select>
                         </div>
 
-                        <select value={filterTim} onChange={event => setFilterTim(event.target.value)} className={`${fieldClass} lg:w-36`}>
-                            <option value="">Semua Tim</option>
-                            {teams.map(value => <option key={value} value={value}>Tim {value}</option>)}
-                        </select>
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                            <div className="relative">
+                                <button
+                                    type="button"
+                                    onClick={() => setColOpen(prev => !prev)}
+                                    className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition ${
+                                        colOpen
+                                            ? 'border-slate-400 bg-slate-100 text-slate-900'
+                                            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                                    }`}
+                                >
+                                    <Columns3 size={13} />
+                                    <span>Kolom</span>
+                                </button>
 
-                        <select value={bulan} onChange={event => changeMonth(event.target.value)} className={`${fieldClass} lg:w-44`}>
-                            {bulanOptions.map((name, index) => {
-                                const value = String(index + 1).padStart(2, '0');
-                                return <option key={value} value={value}>{name} {tahun}</option>;
-                            })}
-                        </select>
+                                {colOpen && (
+                                    <div className="absolute right-0 z-50 mt-1.5 w-52 max-w-[calc(100vw-2rem)] rounded-md border border-slate-200 bg-white p-2.5 shadow-xl">
+                                        <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-1.5">
+                                            <span className="text-[11px] font-semibold text-slate-700">Tampilkan Kolom</span>
+                                            <button type="button" onClick={() => setColOpen(false)} className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+                                                <X size={13} />
+                                            </button>
+                                        </div>
 
-                        <button type="button" onClick={() => { setSearch(''); setFilterTim(''); }} className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
-                            <RotateCcw size={15} />
-                            Reset
-                        </button>
+                                        <label className="mb-1 flex cursor-pointer items-center gap-2 rounded bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100">
+                                            <input
+                                                type="checkbox"
+                                                checked={isAllSelected}
+                                                onChange={toggleAllColumns}
+                                                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                            />
+                                            <span>All (Semua Kolom)</span>
+                                        </label>
+
+                                        <div className="space-y-0.5">
+                                            {ALL_COLUMNS.map(col => (
+                                                <label key={col.key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs text-slate-700 hover:bg-slate-50">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={Boolean(visibleCols[col.key])}
+                                                        onChange={() => toggleColumn(col.key)}
+                                                        className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                                    />
+                                                    <span>{col.label}</span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => { setSearch(''); setFilterTim(''); setJumpNo(''); }}
+                                className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                                <RotateCcw size={13} />
+                                <span>Reset</span>
+                            </button>
+                        </div>
                     </div>
 
-                    <div className="overflow-x-auto">
-                        <table className="w-full min-w-[1060px] text-left text-sm">
-                            <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <div className="w-full overflow-x-auto">
+                        <table className="w-full table-auto border-collapse text-left text-xs">
+                            <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                                 <tr>
-                                    <th className="px-4 py-3">Pegawai</th>
-                                    <th className="px-4 py-3">Kegiatan Translok</th>
-                                    <th className="px-4 py-3">Periode</th>
-                                    <th className="px-4 py-3 text-right">Volume</th>
-                                    <th className="px-4 py-3 text-right">Estimasi Anggaran</th>
-                                    <th className="px-4 py-3 text-center">Realisasi</th>
-                                    {canManage && <th className="px-4 py-3 text-center">Aksi</th>}
+                                    <th className="w-12 px-3 py-2.5 text-center whitespace-nowrap">No</th>
+                                    {activeColumns.map(col => (
+                                        <th
+                                            key={col.key}
+                                            className={`px-3 py-2.5 ${
+                                                col.key === 'volume' || col.key === 'anggaran'
+                                                    ? 'text-right whitespace-nowrap'
+                                                    : col.key === 'realisasi'
+                                                        ? 'text-center whitespace-nowrap'
+                                                        : col.key === 'periode'
+                                                            ? 'whitespace-nowrap'
+                                                            : ''
+                                            }`}
+                                        >
+                                            {col.label}
+                                        </th>
+                                    ))}
+                                    {canManage && <th className="w-20 px-3 py-2.5 text-center whitespace-nowrap">Aksi</th>}
                                 </tr>
                             </thead>
 
                             <tbody className="divide-y divide-slate-100">
                                 {filtered.length === 0 ? (
                                     <tr>
-                                        <td colSpan={canManage ? 7 : 6} className="px-4 py-14 text-center text-sm text-slate-400">
+                                        <td colSpan={Math.max(1, activeColumns.length) + 1 + (canManage ? 1 : 0)} className="px-4 py-12 text-center text-xs text-slate-500">
                                             Belum ada alokasi pada bulan ini.
                                         </td>
                                     </tr>
-                                ) : filtered.map(item => {
+                                ) : filtered.map((item, idx) => {
                                     const masterTerkait = masters.find(m => m.id === item.translok_master_id);
                                     const rate = masterTerkait ? Number(masterTerkait.rate) : 0;
                                     const estimasi = Number(item.volume) * rate;
+                                    const isHighlighted = highlightedId === item.id;
 
                                     return (
-                                        <tr key={item.id} className="transition-colors hover:bg-slate-50/80">
-                                            <td className="px-4 py-3">
-                                                <p className="font-semibold text-slate-800">{item.nama}</p>
-                                                <p className="mt-1 text-xs text-slate-400">{item.nip}</p>
+                                        <tr
+                                            key={item.id}
+                                            ref={el => { rowRefs.current[item.id] = el; }}
+                                            className={`transition-colors ${isHighlighted ? 'bg-blue-50/90' : 'hover:bg-slate-50/80'}`}
+                                        >
+                                            <td className="px-3 py-2.5 text-center font-mono text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                                                {idx + 1}
                                             </td>
-                                            <td className="max-w-sm px-4 py-3">
-                                                <p className="font-medium leading-relaxed text-slate-800">{item.uraian || '-'}</p>
-                                                <p className="mt-1 text-xs text-slate-400">Kode {item.kd_translok || '-'} · Tim {item.tim || '-'}</p>
-                                            </td>
-                                            <td className="px-4 py-3">
-                                                <span className="whitespace-nowrap text-slate-700">{dateLabel(item.tanggal_mulai)}</span>
-                                                <p className="mt-1 whitespace-nowrap text-xs text-slate-400">s.d. {dateLabel(item.tanggal_selesai)}</p>
-                                            </td>
-                                            <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-800">{number(item.volume)}</td>
-                                            <td className="px-4 py-3 text-right tabular-nums">{money(estimasi)}</td>
-                                            <td className="px-4 py-3 text-center">
-                                                <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${item.status === 'dibatalkan' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-700'}`}>
-                                                    {item.status === 'dibatalkan' ? 'Batal' : `${item.jumlah_detail} / ${item.volume}`}
-                                                </span>
-                                            </td>
+                                            {activeColumns.map(col => {
+                                                if (col.key === 'pegawai') {
+                                                    return (
+                                                        <td key={col.key} className="px-3 py-2.5">
+                                                            <p className="font-semibold text-slate-900">{item.nama}</p>
+                                                            <p className="mt-0.5 font-mono text-[11px] text-slate-500">{item.nip}</p>
+                                                        </td>
+                                                    );
+                                                }
+                                                if (col.key === 'kegiatan') {
+                                                    return (
+                                                        <td key={col.key} className="max-w-md px-3 py-2.5">
+                                                            <p className="font-medium leading-snug text-slate-800">{item.uraian || '-'}</p>
+                                                            <p className="mt-0.5 text-[11px] text-slate-500">Kode {item.kd_translok || '-'} · Tim {item.tim || '-'}</p>
+                                                        </td>
+                                                    );
+                                                }
+                                                if (col.key === 'periode') {
+                                                    return (
+                                                        <td key={col.key} className="px-3 py-2.5 whitespace-nowrap">
+                                                            <p className="font-medium text-slate-700">{dateLabel(item.tanggal_mulai)}</p>
+                                                            <p className="mt-0.5 text-[11px] text-slate-500">s.d. {dateLabel(item.tanggal_selesai)}</p>
+                                                        </td>
+                                                    );
+                                                }
+                                                if (col.key === 'volume') {
+                                                    return (
+                                                        <td key={col.key} className="px-3 py-2.5 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
+                                                            {number(item.volume)}
+                                                        </td>
+                                                    );
+                                                }
+                                                if (col.key === 'anggaran') {
+                                                    return (
+                                                        <td key={col.key} className="px-3 py-2.5 text-right font-semibold tabular-nums text-blue-700 whitespace-nowrap">
+                                                            {money(estimasi)}
+                                                        </td>
+                                                    );
+                                                }
+                                                if (col.key === 'realisasi') {
+                                                    return (
+                                                        <td key={col.key} className="px-3 py-2.5 text-center whitespace-nowrap">
+                                                            <span className={`inline-flex rounded px-2 py-0.5 text-[11px] font-semibold ${item.status === 'dibatalkan' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'}`}>
+                                                                {item.status === 'dibatalkan' ? 'Batal' : `${item.jumlah_detail} / ${item.volume}`}
+                                                            </span>
+                                                        </td>
+                                                    );
+                                                }
+                                                return null;
+                                            })}
+
                                             {canManage && (
-                                                <td className="px-4 py-3">
+                                                <td className="px-3 py-2.5 whitespace-nowrap">
                                                     <div className="flex items-center justify-center gap-1">
                                                         <button
                                                             type="button"
                                                             onClick={() => openEdit(item)}
                                                             title="Edit Alokasi"
-                                                            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+                                                            className="rounded p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-50"
                                                             disabled={item.status === 'dibatalkan'}
                                                         >
-                                                            <Pencil size={16} />
+                                                            <Pencil size={14} />
                                                         </button>
                                                         <button
                                                             type="button"
                                                             onClick={() => { setDeleteError(''); setDeleting(item); }}
                                                             title="Hapus / Batalkan Alokasi"
-                                                            className="rounded-lg p-2 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                                                            className="rounded p-1 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                                                             disabled={item.status === 'dibatalkan'}
                                                         >
-                                                            <Trash2 size={16} />
+                                                            <Trash2 size={14} />
                                                         </button>
                                                     </div>
                                                 </td>
@@ -334,28 +495,46 @@ export default function Index({
                         </table>
                     </div>
 
-                    <div className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
-                        Menampilkan {filtered.length} dari {alokasi.length} alokasi
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-b-lg border-t border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-600">
+                        <span>
+                            Menampilkan {filtered.length} dari {alokasi.length} alokasi
+                        </span>
+
+                        <form onSubmit={handleJumpSubmit} className="flex items-center gap-1.5">
+                            <label htmlFor="jump-no-alokasi" className="text-[11px] font-medium text-slate-600">
+                                Ke No:
+                            </label>
+                            <input
+                                id="jump-no-alokasi"
+                                type="text"
+                                inputMode="numeric"
+                                value={jumpNo}
+                                onChange={handleJumpChange}
+                                placeholder={filtered.length > 0 ? `1-${filtered.length}` : '0'}
+                                disabled={filtered.length === 0}
+                                className="h-7 w-16 rounded border border-slate-300 bg-white px-2 text-center font-mono text-xs font-semibold text-slate-800 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 disabled:bg-slate-100 disabled:text-slate-400"
+                            />
+                        </form>
                     </div>
                 </div>
             </div>
 
             {open && canManage && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
-                    <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-                        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+                    <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
+                        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
                             <div>
-                                <h2 className="text-base font-bold text-slate-900">{editing ? 'Edit Alokasi Translok' : 'Tambah Alokasi Translok'}</h2>
-                                <p className="mt-1 text-xs text-slate-500">{bulanOptions[Number(data.bulan) - 1]} {tahun}</p>
+                                <h2 className="text-sm font-semibold text-slate-900">{editing ? 'Edit Alokasi Translok' : 'Tambah Alokasi Translok'}</h2>
+                                <p className="mt-0.5 text-xs text-slate-500">{bulanOptions[Number(data.bulan) - 1]} {tahun}</p>
                             </div>
-                            <button type="button" disabled={processing} onClick={close} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100">
-                                <X size={18} />
+                            <button type="button" disabled={processing} onClick={close} className="rounded p-1.5 text-slate-400 hover:bg-slate-100">
+                                <X size={16} />
                             </button>
                         </div>
 
                         <form onSubmit={submit} className="space-y-4 overflow-y-auto p-5">
                             <div>
-                                <label className={labelClass}>Kegiatan Translok <span className="text-red-500">*</span></label>
+                                <label className={labelClass}>Kegiatan Translok <span className="text-rose-600">*</span></label>
                                 <select required disabled={Boolean(editing)} value={data.translok_master_id} onChange={event => setData('translok_master_id', event.target.value)} className={fieldClass}>
                                     <option value="">Pilih kegiatan Translok</option>
                                     {masters.filter(item => item.sisa_volume > 0 || String(item.id) === String(data.translok_master_id)).map(item => (
@@ -364,66 +543,66 @@ export default function Index({
                                         </option>
                                     ))}
                                 </select>
-                                {errors.translok_master_id && <p className="mt-1 text-xs text-red-600">{errors.translok_master_id}</p>}
+                                {errors.translok_master_id && <p className="mt-1 text-xs text-rose-600">{errors.translok_master_id}</p>}
                             </div>
 
                             <div>
-                                <label className={labelClass}>Pegawai <span className="text-red-500">*</span></label>
+                                <label className={labelClass}>Pegawai <span className="text-rose-600">*</span></label>
                                 <select required disabled={Boolean(editing)} value={data.pegawai_id} onChange={event => setData('pegawai_id', event.target.value)} className={fieldClass}>
                                     <option value="">Pilih pegawai</option>
                                     {pegawai.map(item => (
                                         <option key={item.id} value={item.id}>{item.name} — {item.nip}</option>
                                     ))}
                                 </select>
-                                {errors.pegawai_id && <p className="mt-1 text-xs text-red-600">{errors.pegawai_id}</p>}
+                                {errors.pegawai_id && <p className="mt-1 text-xs text-rose-600">{errors.pegawai_id}</p>}
                             </div>
 
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                 <div>
-                                    <label className={labelClass}>Tanggal Mulai <span className="text-red-500">*</span></label>
+                                    <label className={labelClass}>Tanggal Mulai <span className="text-rose-600">*</span></label>
                                     <input type="date" required value={data.tanggal_mulai} onChange={event => setData('tanggal_mulai', event.target.value)} className={fieldClass} />
-                                    {errors.tanggal_mulai && <p className="mt-1 text-xs text-red-600">{errors.tanggal_mulai}</p>}
+                                    {errors.tanggal_mulai && <p className="mt-1 text-xs text-rose-600">{errors.tanggal_mulai}</p>}
                                 </div>
                                 <div>
-                                    <label className={labelClass}>Tanggal Selesai <span className="text-red-500">*</span></label>
+                                    <label className={labelClass}>Tanggal Selesai <span className="text-rose-600">*</span></label>
                                     <input type="date" required min={data.tanggal_mulai || undefined} value={data.tanggal_selesai} onChange={event => setData('tanggal_selesai', event.target.value)} className={fieldClass} />
-                                    {errors.tanggal_selesai && <p className="mt-1 text-xs text-red-600">{errors.tanggal_selesai}</p>}
+                                    {errors.tanggal_selesai && <p className="mt-1 text-xs text-rose-600">{errors.tanggal_selesai}</p>}
                                 </div>
                                 <div>
-                                    <label className={labelClass}>Volume Alokasi <span className="text-red-500">*</span></label>
+                                    <label className={labelClass}>Volume Alokasi <span className="text-rose-600">*</span></label>
                                     <input type="number" required min="1" step="1" value={data.volume} onChange={event => setData('volume', event.target.value)} className={fieldClass} />
-                                    {errors.volume && <p className="mt-1 text-xs text-red-600">{errors.volume}</p>}
+                                    {errors.volume && <p className="mt-1 text-xs text-rose-600">{errors.volume}</p>}
                                 </div>
                             </div>
 
                             <div>
                                 <label className={labelClass}>Catatan Tambahan (Opsional)</label>
                                 <input type="text" value={data.catatan} onChange={event => setData('catatan', event.target.value)} placeholder="Tujuan / Lokasi perjalanan" className={fieldClass} />
-                                {errors.catatan && <p className="mt-1 text-xs text-red-600">{errors.catatan}</p>}
+                                {errors.catatan && <p className="mt-1 text-xs text-rose-600">{errors.catatan}</p>}
                             </div>
 
-                            <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3">
+                            <div className="grid grid-cols-1 gap-3 rounded-md border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-3">
                                 {[
                                     ['Sisa Volume Master', number(maxMaster)],
                                     ['Kuota Pegawai (Bulan Ini)', `${number(maxPegawai)} tersisa`],
                                     ['Estimasi Anggaran', money(Number(data.volume) * Number(selectedMaster?.rate || 0))],
                                 ].map(([label, value]) => (
                                     <div key={label}>
-                                        <p className="text-xs text-slate-500">{label}</p>
-                                        <p className="mt-1 text-sm font-bold text-slate-900">{value}</p>
+                                        <p className="text-[11px] text-slate-500">{label}</p>
+                                        <p className="mt-0.5 text-xs font-bold text-slate-900">{value}</p>
                                     </div>
                                 ))}
                             </div>
 
                             {(Number(data.volume) > maxMaster || Number(data.volume) > maxPegawai) && selectedMaster && (
-                                <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                                    <AlertTriangle size={16} className="shrink-0" />
-                                    Volume melebihi sisa Master Translok atau kuota maksimal pegawai (16 per bulan).
+                                <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                                    <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+                                    <span>Volume melebihi sisa Master Translok atau kuota maksimal pegawai (16 per bulan).</span>
                                 </div>
                             )}
 
                             {Object.keys(errors).length > 0 && (
-                                <div className="rounded-lg border border-red-100 bg-red-50 p-3 text-xs text-red-700">
+                                <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
                                     <ul className="list-disc pl-4">
                                         {Object.values(errors).map((err, idx) => (
                                             <li key={idx}>{err}</li>
@@ -432,11 +611,11 @@ export default function Index({
                                 </div>
                             )}
 
-                            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
-                                <button type="button" disabled={processing} onClick={close} className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                            <div className="flex justify-end gap-2 border-t border-slate-200 pt-3.5">
+                                <button type="button" disabled={processing} onClick={close} className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                                     Batal
                                 </button>
-                                <button type="submit" disabled={processing || !selectedMaster || Number(data.volume) > maxMaster || Number(data.volume) > maxPegawai} className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50">
+                                <button type="submit" disabled={processing || !selectedMaster || Number(data.volume) > maxMaster || Number(data.volume) > maxPegawai} className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
                                     {processing ? 'Menyimpan...' : 'Simpan Alokasi'}
                                 </button>
                             </div>
@@ -447,14 +626,14 @@ export default function Index({
 
             {openTglOff && (
                 <div className="fixed inset-0 z-[105] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
-                    <div className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-                        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+                    <div className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
+                        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
                             <div>
-                                <h2 className="text-base font-bold text-slate-900">Daftar Tanggal OFF — {bulanOptions[Number(bulan) - 1]} {tahun}</h2>
+                                <h2 className="text-sm font-semibold text-slate-900">Daftar Tanggal OFF — {bulanOptions[Number(bulan) - 1]} {tahun}</h2>
                                 <p className="mt-0.5 text-xs text-slate-500">Tanggal yang secara umum tidak dapat digunakan melakukan Perjadin Dalam Kota oleh seluruh pegawai.</p>
                             </div>
-                            <button type="button" onClick={() => setOpenTglOff(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100">
-                                <X size={18} />
+                            <button type="button" onClick={() => setOpenTglOff(false)} className="rounded p-1.5 text-slate-400 hover:bg-slate-100">
+                                <X size={16} />
                             </button>
                         </div>
 
@@ -468,7 +647,7 @@ export default function Index({
                                             onSuccess: () => tglOffForm.reset(),
                                         });
                                     }}
-                                    className="grid grid-cols-1 gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-12"
+                                    className="grid grid-cols-1 gap-2.5 rounded-md border border-slate-200 bg-slate-50 p-3 sm:grid-cols-12"
                                 >
                                     <div className="sm:col-span-4">
                                         <input
@@ -495,20 +674,20 @@ export default function Index({
                                         <button
                                             type="submit"
                                             disabled={tglOffForm.processing}
-                                            className="h-full w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                                            className="h-full w-full rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                                         >
                                             + Simpan
                                         </button>
                                     </div>
                                     {tglOffForm.errors.tanggal && (
-                                        <p className="text-xs text-red-600 sm:col-span-12">{tglOffForm.errors.tanggal}</p>
+                                        <p className="text-xs text-rose-600 sm:col-span-12">{tglOffForm.errors.tanggal}</p>
                                     )}
                                 </form>
                             )}
 
-                            <div className="overflow-hidden rounded-xl border border-slate-200">
-                                <table className="w-full text-left text-xs">
-                                    <thead className="bg-slate-50 font-semibold uppercase text-slate-500">
+                            <div className="overflow-x-auto rounded-md border border-slate-200">
+                                <table className="w-full table-auto border-collapse text-left text-xs">
+                                    <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase text-slate-600">
                                         <tr>
                                             <th className="px-3.5 py-2.5">No</th>
                                             <th className="px-3.5 py-2.5">Tanggal</th>
@@ -519,21 +698,21 @@ export default function Index({
                                     <tbody className="divide-y divide-slate-100">
                                         {tanggalOff.length === 0 ? (
                                             <tr>
-                                                <td colSpan={canManageTglOff ? 4 : 3} className="px-3.5 py-8 text-center text-slate-400">
+                                                <td colSpan={canManageTglOff ? 4 : 3} className="px-3.5 py-8 text-center text-xs text-slate-500">
                                                     Tidak ada Tanggal OFF pada bulan ini.
                                                 </td>
                                             </tr>
                                         ) : tanggalOff.map((row, idx) => (
                                             <tr key={row.tanggal}>
                                                 <td className="px-3.5 py-2.5 text-slate-400">{idx + 1}</td>
-                                                <td className="px-3.5 py-2.5 font-medium text-slate-800">{dateLabel(row.tanggal)}</td>
+                                                <td className="px-3.5 py-2.5 font-medium text-slate-800 whitespace-nowrap">{dateLabel(row.tanggal)}</td>
                                                 <td className="px-3.5 py-2.5 text-slate-600">{row.keterangan}</td>
                                                 {canManageTglOff && (
-                                                    <td className="px-3.5 py-2.5 text-right">
+                                                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
                                                         <button
                                                             type="button"
                                                             onClick={() => router.delete(route('translok.tgl-off.destroy', row.tanggal), { preserveScroll: true })}
-                                                            className="rounded p-1 text-red-600 hover:bg-red-50"
+                                                            className="rounded p-1 text-rose-600 hover:bg-rose-50"
                                                             title="Hapus"
                                                         >
                                                             <Trash2 size={14} />
@@ -552,25 +731,25 @@ export default function Index({
 
             {deleting && (
                 <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
-                    <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
-                        <div className="mb-3 flex items-center gap-2 text-red-600">
-                            <AlertTriangle size={20} />
-                            <h2 className="text-base font-bold text-slate-900">Batalkan Alokasi?</h2>
+                    <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-5 shadow-xl">
+                        <div className="mb-2.5 flex items-center gap-2 text-rose-600">
+                            <AlertTriangle size={18} />
+                            <h2 className="text-sm font-semibold text-slate-900">Batalkan Alokasi?</h2>
                         </div>
-                        <p className="text-sm leading-relaxed text-slate-600">
+                        <p className="text-xs leading-relaxed text-slate-600">
                             Alokasi milik <strong>{deleting.nama}</strong> akan dibatalkan dan volumenya dikembalikan ke Master Translok.
                         </p>
                         {deleting.jumlah_detail > 0 && (
-                            <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+                            <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
                                 Alokasi ini sudah memiliki {deleting.jumlah_detail} detail perjalanan, hapus detail tersebut terlebih dahulu sebelum membatalkan alokasi ini.
                             </p>
                         )}
-                        {deleteError && <p className="mt-3 rounded-lg bg-red-50 p-3 text-xs text-red-700">{deleteError}</p>}
-                        <div className="mt-5 flex justify-end gap-2">
-                            <button type="button" disabled={deleteProcessing} onClick={() => setDeleting(null)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold">
+                        {deleteError && <p className="mt-3 rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{deleteError}</p>}
+                        <div className="mt-4 flex justify-end gap-2">
+                            <button type="button" disabled={deleteProcessing} onClick={() => setDeleting(null)} className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                                 Kembali
                             </button>
-                            <button type="button" disabled={deleteProcessing || deleting.jumlah_detail > 0} onClick={remove} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">
+                            <button type="button" disabled={deleteProcessing || deleting.jumlah_detail > 0} onClick={remove} className="rounded-md bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50">
                                 {deleteProcessing ? 'Memproses...' : 'Batalkan Alokasi'}
                             </button>
                         </div>

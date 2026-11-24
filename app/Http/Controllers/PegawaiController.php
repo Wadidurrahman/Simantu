@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\PegawaiRequest;
 use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,21 @@ use Inertia\Response;
 
 class PegawaiController extends Controller
 {
+    private const GOLONGAN_LIST = [
+        'I/a', 'I/b', 'I/c', 'I/d',
+        'II/a', 'II/b', 'II/c', 'II/d',
+        'III/a', 'III/b', 'III/c', 'III/d',
+        'IV/a', 'IV/b', 'IV/c', 'IV/d', 'IV/e',
+    ];
+
+    private const ROLE_OPTIONS = [
+        ['value' => 'pegawai', 'label' => 'Pegawai'],
+        ['value' => 'ketua_tim', 'label' => 'Ketua Tim'],
+        ['value' => 'operator', 'label' => 'Operator'],
+        ['value' => 'pimpinan', 'label' => 'Pimpinan'],
+        ['value' => 'super_admin', 'label' => 'Super Admin'],
+    ];
+
     public function index(Request $request): Response
     {
         abort_unless(in_array($request->user()->role, [
@@ -24,13 +40,16 @@ class PegawaiController extends Controller
 
         $pegawai = DB::table('users as pengguna')
             ->leftJoin('jabatan as j', 'j.id', '=', 'pengguna.id_jabatan')
-            ->where('pengguna.role', 'pegawai')
+            ->whereIn('pengguna.role', ['super_admin', 'pimpinan', 'operator', 'ketua_tim', 'pegawai'])
             ->select(
                 'pengguna.id',
                 'pengguna.name',
                 'pengguna.username',
                 'pengguna.nip',
                 'pengguna.id_jabatan',
+                'pengguna.golongan',
+                'pengguna.jenis_kelamin',
+                'pengguna.role',
                 'pengguna.no_hp',
                 'pengguna.email',
                 'pengguna.status',
@@ -47,6 +66,9 @@ class PegawaiController extends Controller
                 'username' => $item->username,
                 'jabatan' => $item->jabatan,
                 'id_jabatan' => $item->id_jabatan,
+                'golongan' => $item->golongan,
+                'jenis_kelamin' => $item->jenis_kelamin,
+                'role' => $item->role,
                 'nomor_hp' => $item->no_hp,
                 'no_hp' => $item->no_hp,
                 'email' => $item->email,
@@ -70,12 +92,54 @@ class PegawaiController extends Controller
         return Inertia::render('Pegawai/Index', [
             'pegawai' => $pegawai,
             'jabatanOptions' => $jabatan,
+            'golonganOptions' => self::GOLONGAN_LIST,
+            'roleOptions' => self::ROLE_OPTIONS,
             'permissions' => [
                 'canCreate' => in_array($request->user()->role, ['super_admin', 'operator'], true),
                 'canUpdate' => in_array($request->user()->role, ['super_admin', 'operator'], true),
                 'canDelete' => in_array($request->user()->role, ['super_admin', 'operator'], true),
             ],
         ]);
+    }
+
+    public function searchNip(Request $request): JsonResponse
+    {
+        abort_unless(in_array($request->user()?->role, [
+            'super_admin',
+            'pimpinan',
+            'operator',
+            'ketua_tim',
+        ], true), 403);
+
+        $keyword = trim((string) $request->query('q', ''));
+        if (strlen($keyword) < 2) {
+            return response()->json([]);
+        }
+
+        $results = DB::table('users as u')
+            ->leftJoin('jabatan as j', 'j.id', '=', 'u.id_jabatan')
+            ->whereNotNull('u.nip')
+            ->where(function ($query) use ($keyword) {
+                $query->where('u.nip', 'like', "%{$keyword}%")
+                    ->orWhere('u.name', 'like', "%{$keyword}%");
+            })
+            ->select(
+                'u.id',
+                'u.nip',
+                'u.name as nama_lengkap',
+                'u.username',
+                'j.nama_jabatan as jabatan',
+                'u.golongan',
+                'u.jenis_kelamin',
+                'u.role',
+                'u.no_hp as nomor_hp',
+                'u.email'
+            )
+            ->orderBy('u.nip')
+            ->limit(10)
+            ->get();
+
+        return response()->json($results);
     }
 
     public function store(PegawaiRequest $request): RedirectResponse
@@ -89,26 +153,28 @@ class PegawaiController extends Controller
                 $username = 'pegawai_' . $data['nip'];
             }
 
-            $this->pastikanIdentitasUnik(
-                $username,
-                $data['nip']
-            );
+            $this->pastikanIdentitasUnik($username, $data['nip']);
+
+            $email = strtolower(trim((string) ($data['email'] ?? '')));
+            if ($email === '') {
+                $email = $username . '@bps.go.id';
+            }
 
             $pegawai = new User();
 
             $pegawai->name = trim($data['nama_lengkap']);
             $pegawai->username = $username;
             $pegawai->nip = $data['nip'];
-            $pegawai->email = strtolower(trim((string) ($data['email'] ?? '')));
+            $pegawai->email = $email;
             $pegawai->verifikasi_email = '';
             $pegawai->password = $data['password'];
             $pegawai->must_change_password = true;
             $pegawai->id_jabatan = $this->cariJabatan($data['jabatan']);
+            $pegawai->golongan = $data['golongan'] ?: null;
+            $pegawai->jenis_kelamin = $data['jenis_kelamin'] ?: null;
             $pegawai->no_hp = $data['nomor_hp'] ?? null;
-            $pegawai->role = 'pegawai';
-            $pegawai->status = ($data['is_active'] ?? true)
-                ? 'aktif'
-                : 'nonaktif';
+            $pegawai->role = $data['role'] ?: 'pegawai';
+            $pegawai->status = ($data['is_active'] ?? true) ? 'aktif' : 'nonaktif';
 
             $pegawai->save();
         });
@@ -142,14 +208,23 @@ class PegawaiController extends Controller
             $pegawai->name = trim($data['nama_lengkap']);
             $pegawai->username = $username;
             $pegawai->nip = $data['nip'];
-            $pegawai->email = strtolower(trim((string) ($data['email'] ?? '')));
+
+            $email = strtolower(trim((string) ($data['email'] ?? '')));
+            if ($email !== '') {
+                $pegawai->email = $email;
+            }
+
             $pegawai->id_jabatan = $this->cariJabatan($data['jabatan']);
+            $pegawai->golongan = $data['golongan'] ?: null;
+            $pegawai->jenis_kelamin = $data['jenis_kelamin'] ?: null;
             $pegawai->no_hp = $data['nomor_hp'] ?? null;
 
+            if (!empty($data['role'])) {
+                $pegawai->role = $data['role'];
+            }
+
             if (array_key_exists('is_active', $data)) {
-                $pegawai->status = $data['is_active']
-                    ? 'aktif'
-                    : 'nonaktif';
+                $pegawai->status = $data['is_active'] ? 'aktif' : 'nonaktif';
             }
 
             if (!empty($data['password'])) {
@@ -185,7 +260,13 @@ class PegawaiController extends Controller
 
     private function pastikanPegawai(User $pegawai): void
     {
-        abort_unless($pegawai->role === 'pegawai', 404);
+        abort_unless(in_array($pegawai->role, [
+            'super_admin',
+            'pimpinan',
+            'operator',
+            'ketua_tim',
+            'pegawai',
+        ], true), 404);
     }
 
     private function cariJabatan(string $namaJabatan): int

@@ -1,10 +1,8 @@
-
 <?php
 
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\KegiatanController;
-use App\Http\Controllers\HonorController;
 use App\Http\Controllers\PegawaiController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TranslokMasterController;
@@ -57,8 +55,8 @@ Route::middleware('auth')->group(function () {
         Route::prefix('translok')->group(function () {
             Route::get('/master', [TranslokMasterController::class, 'index'])->name('translok.master.index');
             Route::post('/master', [TranslokMasterController::class, 'store'])->name('translok.master.store');
-            Route::put('/master/{id}', [TranslokMasterController::class, 'update'])->name('master.update');
-            Route::delete('/master/{id}', [TranslokMasterController::class, 'destroy'])->name('master.destroy');
+         Route::put('/master/{id}', [TranslokMasterController::class, 'update'])->name('translok.master.update');
+            Route::delete('/master/{id}', [TranslokMasterController::class, 'destroy'])->name('translok.master.destroy');
 
             Route::get('/alokasi', [TranslokAlokasiController::class, 'index'])->name('translok.alokasi.index');
             Route::post('/alokasi', [TranslokAlokasiController::class, 'store'])->name('translok.alokasi.store');
@@ -76,12 +74,10 @@ Route::middleware('auth')->group(function () {
             Route::get('/view', [TranslokDetailController::class, 'view'])->name('translok.view.index');
         });
 
+        Route::get('/pegawai/search-nip', [PegawaiController::class, 'searchNip'])->name('pegawai.search-nip');
         Route::resource('pegawai', PegawaiController::class)->except(['create', 'show', 'edit']);
-        Route::resource('honor', HonorController::class)->except(['create', 'show', 'edit']);
 
         Route::get('/mitra', fn () => 'Halaman Master Mitra')->name('mitra.index');
-        Route::get('/mitra/tugas', fn () => 'Halaman Tugas Saya')->name('mitra.tugas');
-        Route::get('/mitra/honor', fn () => 'Halaman Honorarium Saya')->name('mitra.honor');
     });
 });
 
