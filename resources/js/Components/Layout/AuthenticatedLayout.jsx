@@ -11,19 +11,18 @@ export default function AuthenticatedLayout({ header, children }) {
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
     const [isMobileOpen, setIsMobileOpen] = useState(false);
 
-    const mustChangePassword = Number(user?.must_change_password) === 1 || user?.must_change_password === true;
+    const wajibGantiPassword = Number(user?.must_change_password) === 1 || user?.must_change_password === true;
 
     useEffect(() => {
-        const handleResize = () => {
+        const aturUkuran = () => {
             if (window.innerWidth >= 1024 && window.innerWidth < 1280) setIsSidebarCollapsed(true);
             if (window.innerWidth >= 1280) setIsSidebarCollapsed(false);
             if (window.innerWidth >= 1024) setIsMobileOpen(false);
         };
 
-        handleResize();
-        window.addEventListener('resize', handleResize);
-
-        return () => window.removeEventListener('resize', handleResize);
+        aturUkuran();
+        window.addEventListener('resize', aturUkuran);
+        return () => window.removeEventListener('resize', aturUkuran);
     }, []);
 
     return (
@@ -45,9 +44,7 @@ export default function AuthenticatedLayout({ header, children }) {
 
                 {header && (
                     <header className="z-10 shrink-0 border-b border-slate-200 bg-white">
-                        <div className="px-3 py-3 sm:px-4 lg:px-5">
-                            {header}
-                        </div>
+                        <div className="px-3 py-3 sm:px-4 lg:px-5">{header}</div>
                     </header>
                 )}
 
@@ -56,7 +53,7 @@ export default function AuthenticatedLayout({ header, children }) {
                 </main>
             </div>
 
-            {mustChangePassword && <ForcePasswordModal show user={user} />}
+            {wajibGantiPassword && <ForcePasswordModal show user={user} />}
         </div>
     );
 }

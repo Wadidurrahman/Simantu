@@ -37,7 +37,6 @@ class AuthenticatedSessionController extends Controller
         ]);
     }
 
-
     public function store(LoginRequest $request): RedirectResponse
     {
         $request->authenticate();
@@ -54,7 +53,6 @@ class AuthenticatedSessionController extends Controller
         );
     }
 
-
     public function destroy(Request $request): RedirectResponse
     {
         Auth::guard('web')->logout();
@@ -63,6 +61,6 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerateToken();
 
-        return redirect('/');
+        return redirect()->route('login');
     }
 }

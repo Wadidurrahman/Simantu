@@ -19,6 +19,14 @@ import {
 
 const navigationItems = [
     { name: 'Dashboard', routeName: 'dashboard', icon: LayoutGrid, roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim', 'pegawai', 'mitra'] },
+     {
+        name: 'Master Data', icon: Database, roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'],
+        children: [
+            { name: 'Master Pegawai', routeName: 'pegawai.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
+            { name: 'Master Honor Kegiatan', routeName: 'kegiatan.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
+            { name: 'Master Translok', routeName: 'translok.master.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
+        ],
+    },
     {
         name: 'Tugas Saya', icon: ClipboardList, roles: ['mitra'],
         children: [
@@ -45,14 +53,6 @@ const navigationItems = [
         name: 'Honorarium Saya', icon: Wallet, roles: ['mitra'],
         children: [
             { name: 'Riwayat Honor', routeName: 'mitra.honor', roles: ['mitra'] },
-        ],
-    },
-    {
-        name: 'Master Data', icon: Database, roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'],
-        children: [
-            { name: 'Master Pegawai', routeName: 'pegawai.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
-            { name: 'Master Honor Kegiatan', routeName: 'kegiatan.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
-            { name: 'Master Translok', routeName: 'translok.master.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
         ],
     },
     {

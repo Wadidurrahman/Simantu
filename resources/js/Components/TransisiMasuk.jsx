@@ -1,0 +1,136 @@
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { router } from '@inertiajs/react';
+
+export const EVENT_TRANSISI_MASUK = 'simantu:transisi-masuk';
+
+export const mulaiTransisiMasuk = (detail) => {
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(EVENT_TRANSISI_MASUK, { detail }));
+    }
+};
+
+export default function TransisiMasuk() {
+    const [tahap, setTahap] = useState('diam');
+    const [kotak, setKotak] = useState(null);
+    const [tahun, setTahun] = useState('');
+
+    useEffect(() => {
+        let timerExpand;
+        let timerFade;
+        let timerSelesai;
+
+        const bersihkanTimer = () => {
+            clearTimeout(timerExpand);
+            clearTimeout(timerFade);
+            clearTimeout(timerSelesai);
+        };
+
+        const saatMulai = (e) => {
+            bersihkanTimer();
+            const { rect, tahun: tahunDipilih } = e.detail || {};
+            setTahun(tahunDipilih || '');
+            setKotak(
+                rect || {
+                    top: window.innerHeight * 0.15,
+                    left: window.innerWidth * 0.55,
+                    width: Math.min(420, window.innerWidth - 32),
+                    height: 500,
+                }
+            );
+            setTahap('kartu');
+            timerExpand = setTimeout(() => setTahap('melebar'), 220);
+        };
+
+        const lepasNavigasi = router.on('navigate', (event) => {
+            if ((event?.detail?.page?.url || '').startsWith('/login')) return;
+            setTahap((sekarang) => {
+                if (sekarang === 'diam') return 'diam';
+                bersihkanTimer();
+                timerFade = setTimeout(() => {
+                    setTahap('memudar');
+                    timerSelesai = setTimeout(() => {
+                        setTahap('diam');
+                        setKotak(null);
+                    }, 420);
+                }, 260);
+                return 'melebar';
+            });
+        });
+
+        const lepasError = router.on('error', () => {
+            bersihkanTimer();
+            setTahap('diam');
+            setKotak(null);
+        });
+
+        window.addEventListener(EVENT_TRANSISI_MASUK, saatMulai);
+
+        return () => {
+            window.removeEventListener(EVENT_TRANSISI_MASUK, saatMulai);
+            lepasNavigasi();
+            lepasError();
+            bersihkanTimer();
+        };
+    }, []);
+
+    if (tahap === 'diam' || !kotak || typeof document === 'undefined') return null;
+
+    const melebar = tahap === 'melebar' || tahap === 'memudar';
+    const memudar = tahap === 'memudar';
+
+    return createPortal(
+        <div
+            style={{
+                opacity: memudar ? 0 : 1,
+                transition: 'opacity 420ms cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+            className="pointer-events-none fixed inset-0 z-[99999] overflow-hidden"
+        >
+            <div
+                style={
+                    melebar
+                        ? {
+                              top: 0,
+                              left: 0,
+                              width: '100vw',
+                              height: '100dvh',
+                              borderRadius: 0,
+                              transition: 'all 480ms cubic-bezier(0.22, 1, 0.36, 1)',
+                          }
+                        : {
+                              top: `${kotak.top}px`,
+                              left: `${kotak.left}px`,
+                              width: `${kotak.width}px`,
+                              height: `${kotak.height}px`,
+                              borderRadius: '1.5rem',
+                              transition: 'all 480ms cubic-bezier(0.22, 1, 0.36, 1)',
+                          }
+                }
+                className={`fixed flex flex-col items-center justify-center transition-colors duration-300 ${
+                    melebar
+                        ? 'bg-slate-50'
+                        : 'border border-white bg-white/95 shadow-[0_25px_60px_-15px_rgba(15,23,42,0.22)] backdrop-blur-md'
+                }`}
+            >
+                <div className="flex flex-col items-center px-6 text-center">
+                    <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-100 bg-white p-2.5 shadow-sm">
+                        <img src="/logoBPS.webp" alt="Logo BPS" className="h-full w-full object-contain" />
+                    </div>
+
+                    <h3 className="text-lg font-black tracking-tight text-slate-900">SIMANTU</h3>
+
+                    <div className="relative mt-5 flex h-10 w-10 items-center justify-center">
+                        <span className="absolute inset-0 rounded-full border-[3px] border-slate-200" />
+                        <span className="absolute inset-0 animate-spin rounded-full border-[3px] border-transparent border-t-blue-600" />
+                    </div>
+
+                    <p className="mt-3.5 text-sm font-medium tracking-tight text-slate-600">
+                        Memuat data Tahun Anggaran {tahun}...
+                    </p>
+                </div>
+            </div>
+        </div>,
+        document.body
+    );
+}
