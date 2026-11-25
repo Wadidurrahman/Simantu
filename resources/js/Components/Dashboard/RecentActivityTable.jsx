@@ -1,167 +1,135 @@
-import { useState, useRef, useLayoutEffect, useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 
-const HEADER_HEIGHT = 40;
-const ROW_HEIGHT = 48;
+const PER_HALAMAN = 6;
 
-const buildPages = (current, total) => {
+const buatHalaman = (aktif, total) => {
     if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1);
-    if (current <= 3) return [1, 2, 3, 4, '...', total];
-    if (current >= total - 2) return [1, '...', total - 3, total - 2, total - 1, total];
-    return [1, '...', current - 1, current, current + 1, '...', total];
+    if (aktif <= 3) return [1, 2, 3, 4, '...', total];
+    if (aktif >= total - 2) return [1, '...', total - 3, total - 2, total - 1, total];
+    return [1, '...', aktif - 1, aktif, aktif + 1, '...', total];
+};
+
+const WARNA_STATUS = {
+    emerald: 'bg-emerald-600',
+    amber: 'bg-amber-500',
+    blue: 'bg-blue-600',
 };
 
 export default function RecentActivityTable({ kegiatan = [] }) {
-    const dataKegiatan = Array.isArray(kegiatan) ? kegiatan : [];
-    const [page, setPage] = useState(1);
-    const [perPage, setPerPage] = useState(5);
-    const [query, setQuery] = useState('');
-    const areaRef = useRef(null);
+    const daftarKegiatan = Array.isArray(kegiatan) ? kegiatan : [];
+    const [halaman, setHalaman] = useState(1);
+    const [cari, setCari] = useState('');
 
-    useLayoutEffect(() => {
-        const el = areaRef.current;
-        if (!el) return;
-        const measure = () => {
-            const fit = Math.floor((el.clientHeight - HEADER_HEIGHT) / ROW_HEIGHT);
-            setPerPage(Math.max(1, fit));
-        };
-        measure();
-        const observer = new ResizeObserver(measure);
-        observer.observe(el);
-        return () => observer.disconnect();
-    }, []);
-
-    const getColorClasses = (colorName) => {
-        const colors = {
-            emerald: { text: 'text-slate-700', dot: 'bg-emerald-600' },
-            amber: { text: 'text-slate-700', dot: 'bg-amber-500' },
-            blue: { text: 'text-slate-700', dot: 'bg-blue-600' },
-        };
-        return colors[colorName] || colors.blue;
-    };
-
-    const filtered = useMemo(() => {
-        const keyword = query.trim().toLowerCase();
-        if (!keyword) return dataKegiatan;
-        return dataKegiatan.filter((giat) =>
-            [kegiatan.nama, kegiatan.tenggat, kegiatan.status]
+    const tersaring = useMemo(() => {
+        const kataKunci = cari.trim().toLowerCase();
+        if (!kataKunci) return daftarKegiatan;
+        return daftarKegiatan.filter((giat) =>
+            [giat.nama, giat.tenggat, giat.status, giat.tim]
                 .filter(Boolean)
-                .some((value) => String(value).toLowerCase().includes(keyword))
+                .some((val) => String(val).toLowerCase().includes(kataKunci))
         );
-    }, [dataKegiatan, query]);
+    }, [daftarKegiatan, cari]);
 
-    const total = filtered.length;
-    const totalPages = Math.max(1, Math.ceil(total / perPage));
-    const currentPage = Math.min(page, totalPages);
-    const startIndex = (currentPage - 1) * perPage;
-    const pageItems = filtered.slice(startIndex, startIndex + perPage);
-    const fillerCount = total > 0 ? Math.max(0, perPage - pageItems.length) : 0;
-    const from = total === 0 ? 0 : startIndex + 1;
-    const to = startIndex + pageItems.length;
+    const total = tersaring.length;
+    const totalHalaman = Math.max(1, Math.ceil(total / PER_HALAMAN));
+    const halamanAktif = Math.min(halaman, totalHalaman);
+    const indeksAwal = (halamanAktif - 1) * PER_HALAMAN;
+    const barisTampil = tersaring.slice(indeksAwal, indeksAwal + PER_HALAMAN);
+    const barisKosong = total > 0 ? Math.max(0, PER_HALAMAN - barisTampil.length) : 0;
 
-    const handleSearch = (e) => {
-        setQuery(e.target.value);
-        setPage(1);
-    };
-
-    const clearSearch = () => {
-        setQuery('');
-        setPage(1);
-    };
-
-    const cell = 'border-b border-r border-slate-200 last:border-r-0';
-    const pageButton = 'inline-flex items-center justify-center h-8 min-w-8 px-2 rounded-full text-[13px] font-medium tabular-nums transition-colors focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-1';
+    const sel = 'border-b border-r border-slate-200 last:border-r-0';
+    const tombolHal =
+        'inline-flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-xs font-medium tabular-nums transition-colors';
 
     return (
-        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg flex flex-col min-h-0 overflow-hidden">
-            <div className="px-5 py-3 border-b border-slate-200 shrink-0 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xs">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
                 <h2 className="text-sm font-semibold text-slate-900">Kegiatan Terkini</h2>
                 <div className="relative w-full sm:w-64">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                     <input
                         type="text"
-                        value={query}
-                        onChange={handleSearch}
+                        value={cari}
+                        onChange={(e) => {
+                            setCari(e.target.value);
+                            setHalaman(1);
+                        }}
                         placeholder="Cari kegiatan..."
                         aria-label="Cari kegiatan"
-                        className="w-full h-9 pl-9 pr-8 rounded-md border border-slate-300 bg-white text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-slate-500 focus:ring-1 focus:ring-slate-400"
+                        className="h-8 w-full rounded-md border border-slate-300 bg-white pl-8 pr-7 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
                     />
-                    {query && (
+                    {cari && (
                         <button
                             type="button"
-                            onClick={clearSearch}
+                            onClick={() => {
+                                setCari('');
+                                setHalaman(1);
+                            }}
                             aria-label="Hapus pencarian"
-                            className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-slate-700"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700"
                         >
-                            <X className="w-3.5 h-3.5" />
+                            <X className="h-3.5 w-3.5" />
                         </button>
                     )}
                 </div>
             </div>
 
-            <div ref={areaRef} className="flex-1 min-h-0 overflow-hidden">
-                <table className="w-full table-fixed text-left text-sm text-slate-700 border-collapse">
-                    <colgroup>
-                        <col className="w-[8%]" />
-                        <col className="w-[47%]" />
-                        <col className="w-[22%]" />
-                        <col className="w-[23%]" />
-                    </colgroup>
+            <div className="min-h-0 flex-1 overflow-x-auto">
+                <table className="w-full min-w-[540px] border-collapse text-left text-xs text-slate-700">
                     <thead>
-                        <tr className="bg-slate-50 text-[12px] text-slate-700" style={{ height: HEADER_HEIGHT }}>
-                            <th className={`${cell} px-4 font-semibold text-center`}>No</th>
-                            <th className={`${cell} px-4 font-semibold`}>Nama Kegiatan</th>
-                            <th className={`${cell} px-4 font-semibold`}>Tenggat</th>
-                            <th className={`${cell} px-4 font-semibold`}>Status</th>
+                        <tr className="h-9 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                            <th className={`${sel} w-12 px-3 text-center`}>No</th>
+                            <th className={`${sel} px-3`}>Nama Kegiatan</th>
+                            <th className={`${sel} w-32 px-3 whitespace-nowrap`}>Tenggat</th>
+                            <th className={`${sel} w-32 px-3 whitespace-nowrap`}>Status</th>
                         </tr>
                     </thead>
                     <tbody>
                         {total > 0 ? (
                             <>
-                                {pageItems.map((giat, i) => {
-                                    const theme = getColorClasses(kegiatan.status_color);
-                                    return (
-                                        <tr
-                                            key={kegiatan.id ?? startIndex + i}
-                                            className="odd:bg-white even:bg-slate-50/70 hover:bg-slate-100 transition-colors"
-                                            style={{ height: ROW_HEIGHT }}
-                                        >
-                                            <td className={`${cell} px-4 text-center text-xs text-slate-500 tabular-nums`}>{startIndex + i + 1}</td>
-                                            <td className={`${cell} px-4 text-slate-900 text-[13px] truncate`} title={kegiatan.nama}>
-                                                {kegiatan.nama}
-                                            </td>
-                                            <td className={`${cell} px-4 whitespace-nowrap text-[13px] tabular-nums`}>
-                                                {kegiatan.tenggat}
-                                            </td>
-                                            <td className={`${cell} px-4 whitespace-nowrap`}>
-                                                <span className={`inline-flex items-center text-[13px] ${theme.text}`}>
-                                                    <span className={`w-1.5 h-1.5 rounded-full mr-2 ${theme.dot}`}></span>
-                                                    {kegiatan.status}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                                {Array.from({ length: fillerCount }).map((_, i) => {
-                                    const rowIndex = pageItems.length + i;
-                                    return (
-                                        <tr
-                                            key={`filler-${i}`}
-                                            className={rowIndex % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}
-                                            style={{ height: ROW_HEIGHT }}
-                                        >
-                                            <td className={cell}></td>
-                                            <td className={cell}></td>
-                                            <td className={cell}></td>
-                                            <td className={cell}></td>
-                                        </tr>
-                                    );
-                                })}
+                                {barisTampil.map((giat, i) => (
+                                    <tr
+                                        key={giat.id ?? indeksAwal + i}
+                                        className="h-11 transition-colors odd:bg-white even:bg-slate-50/60 hover:bg-slate-100/80"
+                                    >
+                                        <td className={`${sel} px-3 text-center font-mono text-[11px] text-slate-500 tabular-nums`}>
+                                            {indeksAwal + i + 1}
+                                        </td>
+                                        <td className={`${sel} max-w-[260px] truncate px-3 font-medium text-slate-900`} title={giat.nama}>
+                                            {giat.nama || '-'}
+                                        </td>
+                                        <td className={`${sel} px-3 whitespace-nowrap tabular-nums text-slate-600`}>
+                                            {giat.tenggat || '-'}
+                                        </td>
+                                        <td className={`${sel} px-3 whitespace-nowrap`}>
+                                            <span className="inline-flex items-center font-medium text-slate-700">
+                                                <span
+                                                    className={`mr-2 h-1.5 w-1.5 rounded-full ${
+                                                        WARNA_STATUS[giat.status_color] || WARNA_STATUS.blue
+                                                    }`}
+                                                />
+                                                {giat.status || '-'}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                ))}
+                                {Array.from({ length: barisKosong }).map((_, i) => (
+                                    <tr
+                                        key={`kosong-${i}`}
+                                        className={`h-11 ${(barisTampil.length + i) % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'}`}
+                                    >
+                                        <td className={sel} />
+                                        <td className={sel} />
+                                        <td className={sel} />
+                                        <td className={sel} />
+                                    </tr>
+                                ))}
                             </>
                         ) : (
-                            <tr style={{ height: ROW_HEIGHT * 3 }}>
-                                <td colSpan="4" className="border-b border-slate-200 text-center text-sm text-slate-400">
-                                    {query ? 'Tidak ada kegiatan yang cocok dengan pencarian.' : 'Belum ada kegiatan operasional.'}
+                            <tr className="h-44">
+                                <td colSpan={4} className="border-b border-slate-200 px-4 text-center text-xs text-slate-400">
+                                    {cari ? 'Tidak ada kegiatan yang cocok dengan pencarian.' : 'Belum ada kegiatan operasional pada tahun anggaran ini.'}
                                 </td>
                             </tr>
                         )}
@@ -169,33 +137,33 @@ export default function RecentActivityTable({ kegiatan = [] }) {
                 </table>
             </div>
 
-            <div className="px-5 py-3 bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
-                <p className="text-xs text-slate-600 font-medium tabular-nums">
-                    Menampilkan {from} sampai {to} dari {total} data
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 bg-white px-4 py-2.5">
+                <p className="text-xs font-medium text-slate-500 tabular-nums">
+                    Menampilkan {total === 0 ? 0 : indeksAwal + 1} sampai {indeksAwal + barisTampil.length} dari {total} data
                 </p>
                 <nav className="flex items-center gap-1" aria-label="Navigasi halaman">
                     <button
                         type="button"
-                        onClick={() => setPage(Math.max(1, currentPage - 1))}
-                        disabled={currentPage === 1}
+                        onClick={() => setHalaman(Math.max(1, halamanAktif - 1))}
+                        disabled={halamanAktif === 1}
                         aria-label="Halaman sebelumnya"
-                        className={`${pageButton} text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent`}
+                        className={`${tombolHal} text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40`}
                     >
-                        <ChevronLeft className="w-4 h-4" />
+                        <ChevronLeft className="h-3.5 w-3.5" />
                     </button>
-                    {buildPages(currentPage, totalPages).map((p, i) =>
+                    {buatHalaman(halamanAktif, totalHalaman).map((p, i) =>
                         p === '...' ? (
-                            <span key={`gap-${i}`} className="px-1 text-slate-400 text-sm select-none">…</span>
+                            <span key={`jeda-${i}`} className="select-none px-1 text-xs text-slate-400">
+                                …
+                            </span>
                         ) : (
                             <button
                                 key={p}
                                 type="button"
-                                onClick={() => setPage(p)}
-                                aria-current={p === currentPage ? 'page' : undefined}
-                                className={`${pageButton} ${
-                                    p === currentPage
-                                        ? 'bg-slate-800 text-white'
-                                        : 'text-slate-600 hover:bg-slate-100'
+                                onClick={() => setHalaman(p)}
+                                aria-current={p === halamanAktif ? 'page' : undefined}
+                                className={`${tombolHal} ${
+                                    p === halamanAktif ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
                                 }`}
                             >
                                 {p}
@@ -204,12 +172,12 @@ export default function RecentActivityTable({ kegiatan = [] }) {
                     )}
                     <button
                         type="button"
-                        onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
-                        disabled={currentPage === totalPages}
+                        onClick={() => setHalaman(Math.min(totalHalaman, halamanAktif + 1))}
+                        disabled={halamanAktif === totalHalaman}
                         aria-label="Halaman berikutnya"
-                        className={`${pageButton} text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent`}
+                        className={`${tombolHal} text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40`}
                     >
-                        <ChevronRight className="w-4 h-4" />
+                        <ChevronRight className="h-3.5 w-3.5" />
                     </button>
                 </nav>
             </div>

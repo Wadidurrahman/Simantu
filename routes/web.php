@@ -12,6 +12,7 @@ use App\Http\Controllers\KegiatanPetugasController;
 use App\Http\Controllers\MitraKemitraanController;
 use App\Http\Controllers\BastController;
 use App\Http\Controllers\RekapController;
+use App\Http\Controllers\PenilaianKinerjaController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -55,7 +56,7 @@ Route::middleware('auth')->group(function () {
         Route::prefix('translok')->group(function () {
             Route::get('/master', [TranslokMasterController::class, 'index'])->name('translok.master.index');
             Route::post('/master', [TranslokMasterController::class, 'store'])->name('translok.master.store');
-         Route::put('/master/{id}', [TranslokMasterController::class, 'update'])->name('translok.master.update');
+            Route::put('/master/{id}', [TranslokMasterController::class, 'update'])->name('translok.master.update');
             Route::delete('/master/{id}', [TranslokMasterController::class, 'destroy'])->name('translok.master.destroy');
 
             Route::get('/alokasi', [TranslokAlokasiController::class, 'index'])->name('translok.alokasi.index');
@@ -78,6 +79,13 @@ Route::middleware('auth')->group(function () {
         Route::resource('pegawai', PegawaiController::class)->except(['create', 'show', 'edit']);
 
         Route::get('/mitra', fn () => 'Halaman Master Mitra')->name('mitra.index');
+
+        Route::prefix('penilaian')->name('penilaian.')->group(function () {
+            Route::get('/input', [PenilaianKinerjaController::class, 'input'])->name('input');
+            Route::post('/simpan', [PenilaianKinerjaController::class, 'simpan'])->name('simpan');
+            Route::delete('/{id}', [PenilaianKinerjaController::class, 'hapus'])->name('hapus');
+            Route::get('/rekap', [PenilaianKinerjaController::class, 'rekap'])->name('rekap');
+        });
     });
 });
 

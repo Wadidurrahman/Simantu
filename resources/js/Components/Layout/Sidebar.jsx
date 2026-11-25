@@ -15,16 +15,17 @@ import {
     ChevronLeft,
     ChevronRight,
     ClipboardList,
+    Award,
 } from 'lucide-react';
 
 const navigationItems = [
-    { name: 'Dashboard', routeName: 'dashboard', icon: LayoutGrid, roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim', 'pegawai', 'mitra'] },
-     {
-        name: 'Master Data', icon: Database, roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'],
+    { name: 'Dashboard', routeName: 'dashboard', icon: LayoutGrid, roles: ['admin', 'pimpinan', 'ketua_tim', 'pegawai', 'mitra'] },
+    {
+        name: 'Master Data', icon: Database, roles: ['admin', 'pimpinan', 'ketua_tim'],
         children: [
-            { name: 'Master Pegawai', routeName: 'pegawai.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
-            { name: 'Master Honor Kegiatan', routeName: 'kegiatan.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
-            { name: 'Master Translok', routeName: 'translok.master.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
+            { name: 'Master Pegawai', routeName: 'pegawai.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
+            { name: 'Master Honor Kegiatan', routeName: 'kegiatan.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
+            { name: 'Master Translok', routeName: 'translok.master.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
         ],
     },
     {
@@ -34,19 +35,26 @@ const navigationItems = [
         ],
     },
     {
-        name: 'Perjalanan Dinas', icon: Map, roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim', 'pegawai'],
+        name: 'Perjalanan Dinas', icon: Map, roles: ['admin', 'pimpinan', 'ketua_tim', 'pegawai'],
         children: [
-            { name: 'Alokasi Translok', routeName: 'translok.alokasi.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
-            { name: 'Jadwal Translok', routeName: 'translok.detail.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim', 'pegawai'] },
-            { name: 'View Translok', routeName: 'translok.view.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim', 'pegawai'] },
+            { name: 'Alokasi Translok', routeName: 'translok.alokasi.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
+            { name: 'Jadwal Translok', routeName: 'translok.detail.index', roles: ['admin', 'pimpinan', 'ketua_tim', 'pegawai'] },
+            { name: 'View Translok', routeName: 'translok.view.index', roles: ['admin', 'pimpinan', 'ketua_tim', 'pegawai'] },
         ],
     },
     {
-        name: 'Mitra', icon: Users, roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'],
+        name: 'Mitra', icon: Users, roles: ['admin', 'pimpinan', 'ketua_tim'],
         children: [
-            { name: 'Input Kemitraan', routeName: 'mitra.kemitraan.index', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
-            { name: 'Rekap Mitra', routeName: 'mitra.rekap-mitra', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
-            { name: 'Rekap Kegiatan', routeName: 'mitra.rekap-kegiatan', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
+            { name: 'Input Kemitraan', routeName: 'mitra.kemitraan.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
+            { name: 'Rekap Mitra', routeName: 'mitra.rekap-mitra', roles: ['admin', 'pimpinan', 'ketua_tim'] },
+            { name: 'Rekap Kegiatan', routeName: 'mitra.rekap-kegiatan', roles: ['admin', 'pimpinan', 'ketua_tim'] },
+        ],
+    },
+    {
+        name: 'Penilaian Kinerja', icon: Award, roles: ['admin', 'pimpinan', 'ketua_tim'],
+        children: [
+            { name: 'Input Penilaian Tim', routeName: 'penilaian.input', roles: ['admin', 'ketua_tim'] },
+            { name: 'Rekap Penilaian', routeName: 'penilaian.rekap', roles: ['admin', 'pimpinan'] },
         ],
     },
     {
@@ -56,10 +64,10 @@ const navigationItems = [
         ],
     },
     {
-        name: 'Laporan', icon: FileText, roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'],
+        name: 'Laporan', icon: FileText, roles: ['admin', 'pimpinan', 'ketua_tim'],
         children: [
-            { name: 'Rekapitulasi', routeName: 'laporan.rekap', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
-            { name: 'Monitoring Anggaran', routeName: 'laporan.anggaran', roles: ['admin', 'pimpinan', 'ketua', 'ketua_tim'] },
+            { name: 'Rekapitulasi', routeName: 'laporan.rekap', roles: ['admin', 'pimpinan', 'ketua_tim'] },
+            { name: 'Monitoring Anggaran', routeName: 'laporan.anggaran', roles: ['admin', 'pimpinan', 'ketua_tim'] },
         ],
     },
 ];
@@ -69,9 +77,11 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
     const rawRole = (auth.user?.effective_role || auth.user?.role || auth.user?.role_name || '').toString().toLowerCase();
     const userRole = ['super_admin', 'operator', 'admin'].includes(rawRole)
         ? 'admin'
-        : ['ketua', 'ketua_tim'].includes(rawRole)
-            ? 'ketua'
-            : rawRole || 'pegawai';
+        : ['pimpinan', 'ketua', 'kepala_bps'].includes(rawRole)
+            ? 'pimpinan'
+            : rawRole === 'ketua_tim'
+                ? 'ketua_tim'
+                : rawRole || 'pegawai';
 
     const [openMenus, setOpenMenus] = useState({});
     const [hoveredFlyout, setHoveredFlyout] = useState(null);

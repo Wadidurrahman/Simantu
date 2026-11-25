@@ -5,6 +5,7 @@ import { createInertiaApp } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 import TransisiMasuk from '@/Components/TransisiMasuk';
+import LoadingIndicator from '@/Components/LoadingNavigasi';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
@@ -20,6 +21,7 @@ createInertiaApp({
             <>
                 <App {...props} />
                 <TransisiMasuk />
+                <LoadingIndicator />
             </>
         );
     },

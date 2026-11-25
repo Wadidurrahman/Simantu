@@ -15,13 +15,16 @@ class DashboardController extends Controller
         $sekarang = now('Asia/Jakarta');
         $tahun = (int) $request->session()->get('tahun_aktif', $sekarang->year);
 
-        if (! $request->session()->has('tahun_aktif') || $tahun < 2020 || $tahun > $sekarang->year + 1) {
+        if (!$request->session()->has('tahun_aktif') || $tahun < 2020 || $tahun > $sekarang->year + 1) {
             $tahun = $sekarang->year;
             $request->session()->put('tahun_aktif', $tahun);
         }
 
-        if ($request->user()->role === 'mitra') {
+        $pengguna = $request->user();
+
+        if ($pengguna->role === 'mitra') {
             return Inertia::render('Dashboard', [
+                'tahun' => $tahun,
                 'kpi' => [
                     'kegiatan_aktif' => 0,
                     'kegiatan_baru_bulan_ini' => 0,
@@ -35,12 +38,14 @@ class DashboardController extends Controller
             ]);
         }
 
-        $honor = $this->ringkasanHonor($tahun);
-        $translok = $this->ringkasanTranslok($tahun);
+        $timIds = $this->daftarTimPengguna($pengguna, $tahun);
+        $honor = $this->ringkasanHonor($tahun, $timIds);
+        $translok = $this->ringkasanTranslok($tahun, $timIds);
 
         return Inertia::render('Dashboard', [
-            'kpi' => $this->statistik($tahun, $honor['persentase']),
-            'kegiatanTerkini' => $this->kegiatanTerkini($tahun),
+            'tahun' => $tahun,
+            'kpi' => $this->statistik($tahun, $honor['persentase'], $timIds),
+            'kegiatanTerkini' => $this->kegiatanTerkini($tahun, $timIds),
             'serapanAnggaran' => [
                 [
                     'id' => 1,
@@ -58,63 +63,105 @@ class DashboardController extends Controller
         ]);
     }
 
-    private function statistik(int $tahun, int $persentaseHonor): array
+    private function daftarTimPengguna(object $pengguna, int $tahun): ?array
+    {
+        if (in_array($pengguna->role, ['super_admin', 'admin', 'pimpinan', 'operator'], true)) {
+            return null;
+        }
+
+        if ($pengguna->role === 'ketua_tim') {
+            return DB::table('tb_tim')
+                ->where('tahun', (string) $tahun)
+                ->where('ketua_id', $pengguna->id)
+                ->pluck('id')
+                ->all();
+        }
+
+        if ($pengguna->role === 'pegawai') {
+            return DB::table('tb_anggota_tim as a')
+                ->join('tb_tim as t', 't.id', '=', 'a.tim_id')
+                ->where('t.tahun', (string) $tahun)
+                ->where('a.pegawai_id', $pengguna->id)
+                ->pluck('a.tim_id')
+                ->all();
+        }
+
+        return [];
+    }
+
+    private function statistik(int $tahun, int $persentaseHonor, ?array $timIds): array
     {
         $sekarang = now('Asia/Jakarta');
         $tahunString = (string) $tahun;
         $tanggal = $sekarang->toDateString();
-        $awalBulan = $sekarang->copy()->startOfMonth()->toDateTimeString();
-        $akhirBulan = $sekarang->copy()->endOfMonth()->toDateTimeString();
+        $awalBulan = Carbon::create($tahun, $sekarang->month, 1, 0, 0, 0, 'Asia/Jakarta')->startOfMonth()->toDateTimeString();
+        $akhirBulan = Carbon::create($tahun, $sekarang->month, 1, 0, 0, 0, 'Asia/Jakarta')->endOfMonth()->toDateTimeString();
+
+        $qKegiatanAktif = DB::table('tb_kegiatan')
+            ->where('tahun', $tahunString)
+            ->where('status', 'berjalan')
+            ->where('is_active', 1);
+
+        $qKegiatanBaru = DB::table('tb_kegiatan')
+            ->where('tahun', $tahunString)
+            ->whereBetween('created_at', [$awalBulan, $akhirBulan]);
+
+        $qTranslokBerjalan = DB::table('tb_translok_alokasi as alokasi')
+            ->join('tb_translok_master as master', 'master.id', '=', 'alokasi.translok_master_id')
+            ->where('master.tahun', $tahunString)
+            ->where('alokasi.status', 'disetujui')
+            ->whereDate('alokasi.tanggal_mulai', '<=', $tanggal)
+            ->whereDate('alokasi.tanggal_selesai', '>=', $tanggal);
+
+        $qTranslokPending = DB::table('tb_translok_alokasi as alokasi')
+            ->join('tb_translok_master as master', 'master.id', '=', 'alokasi.translok_master_id')
+            ->where('master.tahun', $tahunString)
+            ->where('alokasi.status', 'draft');
+
+        $qMitra = DB::table('tb_kegiatan_petugas as kp')
+            ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+            ->where('kp.tahun', $tahunString)
+            ->whereNotNull('kp.mitra_id')
+            ->where('kp.status', '!=', 'dibatalkan');
+
+        if ($timIds !== null) {
+            $qKegiatanAktif->whereIn('tim_id', $timIds);
+            $qKegiatanBaru->whereIn('tim_id', $timIds);
+            $qTranslokBerjalan->whereIn('master.tim_id', $timIds);
+            $qTranslokPending->whereIn('master.tim_id', $timIds);
+            $qMitra->whereIn('k.tim_id', $timIds);
+        }
 
         return [
-            'kegiatan_aktif' => DB::table('tb_kegiatan')
-                ->where('tahun', $tahunString)
-                ->where('status', 'berjalan')
-                ->where('is_active', 1)
-                ->count(),
-
-            'kegiatan_baru_bulan_ini' => DB::table('tb_kegiatan')
-                ->where('tahun', $tahunString)
-                ->whereBetween('created_at', [$awalBulan, $akhirBulan])
-                ->count(),
-
-            'translok_berjalan' => DB::table('tb_translok_alokasi as alokasi')
-                ->join('tb_translok_master as master', 'master.id', '=', 'alokasi.translok_master_id')
-                ->where('master.tahun', $tahunString)
-                ->where('alokasi.status', 'disetujui')
-                ->whereDate('alokasi.tanggal_mulai', '<=', $tanggal)
-                ->whereDate('alokasi.tanggal_selesai', '>=', $tanggal)
-                ->count(),
-
-            'translok_pending' => DB::table('tb_translok_alokasi as alokasi')
-                ->join('tb_translok_master as master', 'master.id', '=', 'alokasi.translok_master_id')
-                ->where('master.tahun', $tahunString)
-                ->where('alokasi.status', 'draft')
-                ->count(),
-
+            'kegiatan_aktif' => $qKegiatanAktif->count(),
+            'kegiatan_baru_bulan_ini' => $qKegiatanBaru->count(),
+            'translok_berjalan' => $qTranslokBerjalan->count(),
+            'translok_pending' => $qTranslokPending->count(),
             'realisasi_honor' => $persentaseHonor,
-
-            'mitra_terlibat' => DB::table('tb_kegiatan_petugas')
-                ->where('tahun', $tahunString)
-                ->whereNotNull('mitra_id')
-                ->where('status', '!=', 'dibatalkan')
-                ->distinct()
-                ->count('mitra_id'),
+            'mitra_terlibat' => $qMitra->distinct()->count('kp.mitra_id'),
         ];
     }
 
-    private function kegiatanTerkini(int $tahun): array
+    private function kegiatanTerkini(int $tahun, ?array $timIds): array
     {
-        return DB::table('tb_kegiatan')
-            ->where('tahun', (string) $tahun)
-            ->select('id', 'ur_giat', 'tanggal_selesai', 'status')
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->limit(5)
+        $query = DB::table('tb_kegiatan as k')
+            ->leftJoin('tb_tim as t', 't.id', '=', 'k.tim_id')
+            ->where('k.tahun', (string) $tahun)
+            ->select('k.id', 'k.ur_giat', 'k.tanggal_selesai', 'k.status', 't.nama_tim');
+
+        if ($timIds !== null) {
+            $query->whereIn('k.tim_id', $timIds);
+        }
+
+        return $query
+            ->orderByDesc('k.created_at')
+            ->orderByDesc('k.id')
+            ->limit(30)
             ->get()
             ->map(fn ($kegiatan) => [
                 'id' => $kegiatan->id,
                 'nama' => $kegiatan->ur_giat,
+                'tim' => $kegiatan->nama_tim ?? '',
                 'tenggat' => $kegiatan->tanggal_selesai
                     ? Carbon::parse($kegiatan->tanggal_selesai)
                         ->locale('id')
@@ -128,55 +175,57 @@ class DashboardController extends Controller
                 'status_color' => match ($kegiatan->status) {
                     'berjalan' => 'emerald',
                     'selesai' => 'blue',
-                    default => 'slate',
+                    default => 'amber',
                 },
             ])
             ->all();
     }
 
-    private function ringkasanHonor(int $tahun): array
+    private function ringkasanHonor(int $tahun, ?array $timIds): array
     {
-        $hasil = DB::table('tb_kegiatan_petugas')
-            ->where('tahun', (string) $tahun)
-            ->selectRaw("COALESCE(SUM(CASE WHEN status IN ('disetujui', 'dibayar') THEN jml_hr ELSE 0 END), 0) AS total_disetujui")
-            ->selectRaw("COALESCE(SUM(CASE WHEN status = 'dibayar' THEN jml_hr ELSE 0 END), 0) AS total_dibayar")
+        $query = DB::table('tb_kegiatan_petugas as kp')
+            ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+            ->where('kp.tahun', (string) $tahun);
+
+        if ($timIds !== null) {
+            $query->whereIn('k.tim_id', $timIds);
+        }
+
+        $hasil = $query
+            ->selectRaw("COALESCE(SUM(CASE WHEN kp.status IN ('disetujui', 'dibayar') THEN kp.jml_hr ELSE 0 END), 0) AS total_disetujui")
+            ->selectRaw("COALESCE(SUM(CASE WHEN kp.status = 'dibayar' THEN kp.jml_hr ELSE 0 END), 0) AS total_dibayar")
             ->first();
 
         return [
-            'persentase' => $this->persentase(
-                (float) $hasil->total_dibayar,
-                (float) $hasil->total_disetujui
-            ),
+            'persentase' => $this->persentase((float) $hasil->total_dibayar, (float) $hasil->total_disetujui),
         ];
     }
 
-    private function ringkasanTranslok(int $tahun): array
+    private function ringkasanTranslok(int $tahun, ?array $timIds): array
     {
         $tahunString = (string) $tahun;
 
-        $pagu = (float) DB::table('tb_translok_master')
-            ->where('tahun', $tahunString)
-            ->sum('pagu_anggaran');
-
-        $alokasi = DB::table('tb_translok_alokasi as alokasi')
+        $qPagu = DB::table('tb_translok_master')->where('tahun', $tahunString);
+        $qAlokasi = DB::table('tb_translok_alokasi as alokasi')
             ->join('tb_translok_master as master', 'master.id', '=', 'alokasi.translok_master_id')
             ->where('master.tahun', $tahunString)
-            ->whereIn('alokasi.status', ['disetujui', 'selesai'])
-            ->selectRaw('COALESCE(SUM(alokasi.volume * master.rate), 0) AS nilai_teralokasi')
-            ->first();
+            ->whereIn('alokasi.status', ['disetujui', 'selesai']);
+
+        if ($timIds !== null) {
+            $qPagu->whereIn('tim_id', $timIds);
+            $qAlokasi->whereIn('master.tim_id', $timIds);
+        }
+
+        $pagu = (float) $qPagu->selectRaw('COALESCE(SUM(vol_a * rate), 0) AS total_pagu')->value('total_pagu');
+        $teralokasi = (float) $qAlokasi->selectRaw('COALESCE(SUM(alokasi.volume * master.rate), 0) AS nilai_teralokasi')->value('nilai_teralokasi');
 
         return [
-            'persentase' => $this->persentase(
-                (float) $alokasi->nilai_teralokasi,
-                $pagu
-            ),
+            'persentase' => $this->persentase($teralokasi, $pagu),
         ];
     }
 
     private function persentase(float $nilai, float $total): int
     {
-        return $total > 0
-            ? min(100, max(0, (int) round($nilai / $total * 100)))
-            : 0;
+        return $total > 0 ? min(100, max(0, (int) round($nilai / $total * 100))) : 0;
     }
 }
