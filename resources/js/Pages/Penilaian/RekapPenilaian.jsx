@@ -20,6 +20,12 @@ const DAFTAR_BULAN = [
     { value: '12', label: '12 - Desember' },
 ];
 
+const OPSI_KATEGORI = [
+    { value: 'all', label: 'Semua Kategori' },
+    { value: 'ketua_tim', label: 'Ketua Tim (Oleh Pimpinan)' },
+    { value: 'anggota', label: 'Anggota Tim (Oleh Ketua Tim)' },
+];
+
 const NAMA_BULAN = {
     1: 'Januari', 2: 'Februari', 3: 'Maret', 4: 'April', 5: 'Mei', 6: 'Juni',
     7: 'Juli', 8: 'Agustus', 9: 'September', 10: 'Oktober', 11: 'November', 12: 'Desember',
@@ -42,7 +48,15 @@ const buatHalaman = (aktif, total) => {
     return [1, '...', aktif - 1, aktif, aktif + 1, '...', total];
 };
 
-export default function RekapPenilaian({ tahun, bulan = 'all', evaluatorId = 'all', daftarKetua = [], hasil = [] }) {
+export default function RekapPenilaian({
+    tahun,
+    bulan = 'all',
+    evaluatorId = 'all',
+    kategori = 'all',
+    isPimpinanAtauAdmin = false,
+    daftarKetua = [],
+    hasil = [],
+}) {
     const daftarHasil = Array.isArray(hasil) ? hasil : [];
     const [cari, setCari] = useState('');
     const [halaman, setHalaman] = useState(1);
@@ -77,7 +91,7 @@ export default function RekapPenilaian({ tahun, bulan = 'all', evaluatorId = 'al
         setHalaman(1);
         router.get(
             route('penilaian.rekap'),
-            { bulan, evaluator_id: evaluatorId, ...paramBaru },
+            { bulan, evaluator_id: evaluatorId, kategori, ...paramBaru },
             { preserveState: true, preserveScroll: true }
         );
     };
@@ -133,7 +147,7 @@ export default function RekapPenilaian({ tahun, bulan = 'all', evaluatorId = 'al
                             </span>
                         </div>
                         <p className="mt-1 text-xs text-slate-500">
-                            Akses khusus Pimpinan untuk memantau hasil evaluasi kinerja dari seluruh Ketua Tim
+                            Memantau hasil evaluasi kinerja Ketua Tim (oleh Pimpinan) maupun Anggota Tim (oleh Ketua Tim)
                         </p>
                     </div>
 
@@ -154,7 +168,7 @@ export default function RekapPenilaian({ tahun, bulan = 'all', evaluatorId = 'al
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xs">
                     <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
                         <div className="flex flex-wrap items-center gap-2">
-                            <div className="w-44">
+                            <div className="w-40">
                                 <CustomSelect
                                     value={String(bulan)}
                                     onChange={(val) => ubahFilter({ bulan: val })}
@@ -162,15 +176,27 @@ export default function RekapPenilaian({ tahun, bulan = 'all', evaluatorId = 'al
                                     placeholder="Pilih Bulan"
                                 />
                             </div>
-                            <div className="w-64">
-                                <CustomSelect
-                                    value={String(evaluatorId)}
-                                    onChange={(val) => ubahFilter({ evaluator_id: val })}
-                                    options={opsiKetua}
-                                    placeholder="Semua Ketua Tim"
-                                />
-                            </div>
-                            <div className="relative w-64">
+                            {isPimpinanAtauAdmin && (
+                                <div className="w-56">
+                                    <CustomSelect
+                                        value={String(kategori)}
+                                        onChange={(val) => ubahFilter({ kategori: val })}
+                                        options={OPSI_KATEGORI}
+                                        placeholder="Semua Kategori"
+                                    />
+                                </div>
+                            )}
+                            {isPimpinanAtauAdmin && kategori !== 'ketua_tim' && (
+                                <div className="w-60">
+                                    <CustomSelect
+                                        value={String(evaluatorId)}
+                                        onChange={(val) => ubahFilter({ evaluator_id: val })}
+                                        options={opsiKetua}
+                                        placeholder="Semua Ketua Tim"
+                                    />
+                                </div>
+                            )}
+                            <div className="relative w-56 sm:w-64">
                                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                                 <input
                                     type="text"
@@ -197,12 +223,12 @@ export default function RekapPenilaian({ tahun, bulan = 'all', evaluatorId = 'al
                             </div>
                         </div>
 
-                        {(cari || bulan !== 'all' || evaluatorId !== 'all') && (
+                        {(cari || bulan !== 'all' || evaluatorId !== 'all' || kategori !== 'all') && (
                             <button
                                 type="button"
                                 onClick={() => {
                                     setCari('');
-                                    ubahFilter({ bulan: 'all', evaluator_id: 'all' });
+                                    ubahFilter({ bulan: 'all', evaluator_id: 'all', kategori: 'all' });
                                 }}
                                 className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
                             >
@@ -218,8 +244,8 @@ export default function RekapPenilaian({ tahun, bulan = 'all', evaluatorId = 'al
                                 <tr className="text-[11px] font-semibold uppercase tracking-wider text-slate-700" style={{ height: TINGGI_HEADER }}>
                                     <th className={`${thHeader} w-12 px-3 text-center`}>No</th>
                                     <th className={`${thHeader} w-28 px-3`}>Periode</th>
-                                    <th className={`${thHeader} px-3`}>Nama Pegawai</th>
-                                    <th className={`${thHeader} w-48 px-3`}>Tim & Ketua Penilai</th>
+                                    <th className={`${thHeader} px-3`}>Nama Pegawai Dinilai</th>
+                                    <th className={`${thHeader} w-52 px-3`}>Tim & Penilai</th>
                                     <th className={`${thHeader} w-20 px-2 text-center`}>Disiplin</th>
                                     <th className={`${thHeader} w-20 px-2 text-center`}>Kinerja</th>
                                     <th className={`${thHeader} w-24 px-2 text-center`}>Kerja Sama</th>
@@ -230,46 +256,61 @@ export default function RekapPenilaian({ tahun, bulan = 'all', evaluatorId = 'al
                             <tbody>
                                 {total > 0 ? (
                                     <>
-                                        {barisTampil.map((row, idx) => (
-                                            <tr
-                                                key={row.id}
-                                                style={{ height: TINGGI_BARIS }}
-                                                className="transition-colors odd:bg-white even:bg-slate-100/80 hover:bg-blue-50/60"
-                                            >
-                                                <td className="px-3 text-center font-mono text-[11px] text-slate-500 tabular-nums">
-                                                    {indeksAwal + idx + 1}
-                                                </td>
-                                                <td className="px-3 whitespace-nowrap font-medium text-slate-700">
-                                                    {NAMA_BULAN[row.periode_bulan] || row.periode_bulan}
-                                                </td>
-                                                <td className="px-3">
-                                                    <div className="truncate font-semibold text-slate-900">{row.nama_anggota}</div>
-                                                    <div className="font-mono text-[10px] leading-tight text-slate-400">{row.nip_anggota || '-'}</div>
-                                                </td>
-                                                <td className="px-3">
-                                                    <div className="truncate font-medium text-slate-800">{row.nama_tim || '-'}</div>
-                                                    <div className="truncate text-[10px] leading-tight text-slate-500">{row.nama_ketua}</div>
-                                                </td>
-                                                <td className="px-2 text-center tabular-nums">{row.nilai_kedisiplinan}</td>
-                                                <td className="px-2 text-center tabular-nums">{row.nilai_kinerja}</td>
-                                                <td className="px-2 text-center tabular-nums">{row.nilai_kerjasama}</td>
-                                                <td className="px-3 text-center">
-                                                    <div className="inline-flex items-center gap-1.5">
-                                                        <span className="font-bold text-slate-900 tabular-nums">{row.rata_rata}</span>
-                                                        <span
-                                                            className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
-                                                                BADGE_PREDIKAT[row.predikat] || BADGE_PREDIKAT.Cukup
-                                                            }`}
-                                                        >
-                                                            {row.predikat}
-                                                        </span>
-                                                    </div>
-                                                </td>
-                                                <td className="truncate px-3 text-slate-600" title={row.catatan || ''}>
-                                                    {row.catatan || '-'}
-                                                </td>
-                                            </tr>
-                                        ))}
+                                        {barisTampil.map((row, idx) => {
+                                            const dinilaiOlehPimpinan = ['pimpinan', 'ketua', 'kepala_bps'].includes(
+                                                String(row.role_penilai || '').toLowerCase()
+                                            );
+
+                                            return (
+                                                <tr
+                                                    key={row.id}
+                                                    style={{ height: TINGGI_BARIS }}
+                                                    className="transition-colors odd:bg-white even:bg-slate-100/80 hover:bg-blue-50/60"
+                                                >
+                                                    <td className="px-3 text-center font-mono text-[11px] text-slate-500 tabular-nums">
+                                                        {indeksAwal + idx + 1}
+                                                    </td>
+                                                    <td className="px-3 whitespace-nowrap font-medium text-slate-700">
+                                                        {NAMA_BULAN[row.periode_bulan] || row.periode_bulan}
+                                                    </td>
+                                                    <td className="px-3">
+                                                        <div className="flex items-center gap-1.5">
+                                                            <span className="truncate font-semibold text-slate-900">{row.nama_anggota}</span>
+                                                            {dinilaiOlehPimpinan && (
+                                                                <span className="shrink-0 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.2 text-[9px] font-bold uppercase text-indigo-700">
+                                                                    Ketua Tim
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="font-mono text-[10px] leading-tight text-slate-400">{row.nip_anggota || '-'}</div>
+                                                    </td>
+                                                    <td className="px-3">
+                                                        <div className="truncate font-medium text-slate-800">{row.nama_tim || '-'}</div>
+                                                        <div className="truncate text-[10px] leading-tight text-slate-500">
+                                                            Penilai: {row.nama_ketua} {dinilaiOlehPimpinan ? '(Pimpinan)' : ''}
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-2 text-center tabular-nums">{row.nilai_kedisiplinan}</td>
+                                                    <td className="px-2 text-center tabular-nums">{row.nilai_kinerja}</td>
+                                                    <td className="px-2 text-center tabular-nums">{row.nilai_kerjasama}</td>
+                                                    <td className="px-3 text-center">
+                                                        <div className="inline-flex items-center gap-1.5">
+                                                            <span className="font-bold text-slate-900 tabular-nums">{row.rata_rata}</span>
+                                                            <span
+                                                                className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                                                    BADGE_PREDIKAT[row.predikat] || BADGE_PREDIKAT.Cukup
+                                                                }`}
+                                                            >
+                                                                {row.predikat}
+                                                            </span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="truncate px-3 text-slate-600" title={row.catatan || ''}>
+                                                        {row.catatan || '-'}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
                                         {Array.from({ length: barisKosong }).map((_, idx) => (
                                             <tr
                                                 key={`kosong-${idx}`}

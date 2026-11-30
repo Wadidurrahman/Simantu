@@ -5,71 +5,146 @@ namespace App\Http\Controllers;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class PenilaianKinerjaController extends Controller
 {
-    public function input(Request $request): Response
+    private function hitungPredikat(?float $rataRata): string
     {
-        $pengguna = $request->user();
-        $role = strtolower((string) ($pengguna->role ?? ''));
-        $adalahAdmin = in_array($role, ['super_admin', 'admin', 'operator'], true);
-        $tahun = $this->tahunAktif($request);
-        $bulan = max(1, min(12, (int) $request->input('bulan', now('Asia/Jakarta')->month)));
-
-        $daftarTim = DB::table('tb_tim')
-            ->where('tahun', (string) $tahun)
-            ->when(!$adalahAdmin, fn ($q) => $q->where('ketua_id', $pengguna->id))
-            ->orderBy('nama_tim')
-            ->get(['id', 'nama_tim', 'ketua_id']);
-
-        abort_if(!$adalahAdmin && $daftarTim->isEmpty(), 403, 'Anda tidak terdaftar sebagai Ketua Tim pada tahun anggaran ini.');
-
-        $timTerpilih = (int) $request->input('tim_id', $daftarTim->first()?->id ?? 0);
-        if (!$daftarTim->contains('id', $timTerpilih)) {
-            $timTerpilih = (int) ($daftarTim->first()?->id ?? 0);
+        if ($rataRata === null) {
+            return '-';
         }
 
-        $timAktif = $daftarTim->firstWhere('id', $timTerpilih);
-        $evaluatorId = $timAktif ? (int) $timAktif->ketua_id : (int) $pengguna->id;
+        return match (true) {
+            $rataRata >= 91 => 'Sangat Baik',
+            $rataRata >= 76 => 'Baik',
+            $rataRata >= 61 => 'Cukup',
+            default => 'Kurang',
+        };
+    }
 
-        $penilaianTersimpan = DB::table('tb_penilaian_kinerja')
+    private function getMasterTahunId(int $tahun): ?int
+    {
+        if (!Schema::hasTable('master_tahun')) {
+            return null;
+        }
+
+        $row = DB::table('master_tahun')->where('tahun', $tahun)->first();
+        return $row ? (int) $row->id : null;
+    }
+
+    public function input(Request $request): Response
+    {
+        $user = $request->user();
+        $tahun = (int) $request->session()->get('tahun_aktif', now('Asia/Jakarta')->year);
+        $now = now('Asia/Jakarta');
+
+        $defaultBulan = $tahun === $now->year ? max(1, $now->month - 1) : 12;
+        $bulan = (int) $request->input('bulan', $defaultBulan);
+
+        $isPimpinan = in_array($user->role, ['pimpinan', 'ketua', 'kepala_bps'], true);
+        $isAdmin = in_array($user->role, ['super_admin', 'operator', 'admin'], true);
+        $isBulanTerlewati = ($tahun < $now->year) || ($tahun === $now->year && $bulan < $now->month);
+
+        $timQuery = DB::table('tb_tim as t')
+            ->leftJoin('users as k', 'k.id', '=', 't.ketua_id')
+            ->where('t.tahun', (string) $tahun)
+            ->orderBy('t.id');
+
+        if (!$isPimpinan && !$isAdmin) {
+            $timQuery->where('t.ketua_id', $user->id);
+        }
+
+        $daftarTim = $timQuery->get([
+            't.id',
+            't.nama_tim',
+            't.ketua_id',
+            'k.name as nama_ketua',
+            'k.nip as nip_ketua',
+        ]);
+
+        $timId = (int) $request->input('tim_id', $daftarTim->first()->id ?? 0);
+
+        $nilaiTersimpan = DB::table('tb_penilaian_kinerja')
             ->where('periode_tahun', $tahun)
             ->where('periode_bulan', $bulan)
-            ->where('evaluator_id', $evaluatorId)
+            ->where('evaluator_id', $user->id)
             ->get()
             ->keyBy('anggota_id');
 
-        $daftarAnggota = $timTerpilih > 0
-            ? DB::table('tb_anggota_tim as at')
-                ->join('users as u', 'u.id', '=', 'at.pegawai_id')
-                ->where('at.tim_id', $timTerpilih)
-                ->where('u.id', '!=', $evaluatorId)
-                ->orderBy('u.name')
-                ->get(['u.id', 'u.name', 'u.nip', 'u.username'])
-                ->map(function ($anggota) use ($penilaianTersimpan) {
-                    $nilai = $penilaianTersimpan->get($anggota->id);
+        if ($isPimpinan) {
+            // MODE PIMPINAN: Target penilaian HANYA Ketua Tim yang terdaftar di tb_tim
+            $daftarAnggota = $daftarTim
+                ->filter(fn ($t) => !empty($t->ketua_id) && (int) $t->ketua_id !== (int) $user->id)
+                ->unique('ketua_id')
+                ->values()
+                ->map(function ($tim) use ($nilaiTersimpan, $daftarTim) {
+                    $semuaTimDipimpin = $daftarTim
+                        ->where('ketua_id', $tim->ketua_id)
+                        ->pluck('nama_tim')
+                        ->implode(', ');
+
+                    $nilai = $nilaiTersimpan->get($tim->ketua_id);
+
                     return [
-                        'penilaian_id' => $nilai?->id ?? null,
-                        'anggota_id' => $anggota->id,
-                        'nama' => $anggota->name,
-                        'nip' => $anggota->nip ?: ($anggota->username ?: '-'),
-                        'nilai_kedisiplinan' => $nilai ? (float) $nilai->nilai_kedisiplinan : '',
-                        'nilai_kinerja' => $nilai ? (float) $nilai->nilai_kinerja : '',
-                        'nilai_kerjasama' => $nilai ? (float) $nilai->nilai_kerjasama : '',
+                        'anggota_id' => (int) $tim->ketua_id,
+                        'tim_id' => (int) $tim->id,
+                        'nama' => $tim->nama_ketua,
+                        'nip' => $tim->nip_ketua,
+                        'nama_tim' => $semuaTimDipimpin,
+                        'penilaian_id' => $nilai->id ?? null,
+                        'nilai_kedisiplinan' => $nilai ? (string) $nilai->nilai_kedisiplinan : '',
+                        'nilai_kinerja' => $nilai ? (string) $nilai->nilai_kinerja : '',
+                        'nilai_kerjasama' => $nilai ? (string) $nilai->nilai_kerjasama : '',
                         'rata_rata' => $nilai ? (float) $nilai->rata_rata : null,
-                        'catatan' => $nilai?->catatan ?? '',
+                        'catatan' => $nilai->catatan ?? '',
                         'sudah_dinilai' => (bool) $nilai,
                     ];
-                })
-                ->values()
-            : collect();
+                });
+        } else {
+            // MODE KETUA TIM / ADMIN: Target penilaian adalah anggota tim
+            $selectedTim = $daftarTim->firstWhere('id', $timId);
+            $ketuaTimId = $selectedTim->ketua_id ?? $user->id;
+
+            $anggotaQuery = DB::table('users as u')
+                ->where('u.status', 'aktif')
+                ->where('u.role', '!=', 'mitra')
+                ->where('u.id', '!=', $ketuaTimId)
+                ->orderBy('u.name');
+
+            if (Schema::hasTable('tb_tim_anggota') && $timId > 0) {
+                $anggotaQuery->join('tb_tim_anggota as ta', 'ta.user_id', '=', 'u.id')
+                    ->where('ta.tim_id', $timId);
+            }
+
+            $daftarAnggota = $anggotaQuery->get(['u.id', 'u.name', 'u.nip'])->map(function ($peg) use ($nilaiTersimpan, $selectedTim) {
+                $nilai = $nilaiTersimpan->get($peg->id);
+
+                return [
+                    'anggota_id' => (int) $peg->id,
+                    'tim_id' => $selectedTim->id ?? null,
+                    'nama' => $peg->name,
+                    'nip' => $peg->nip,
+                    'nama_tim' => $selectedTim->nama_tim ?? '-',
+                    'penilaian_id' => $nilai->id ?? null,
+                    'nilai_kedisiplinan' => $nilai ? (string) $nilai->nilai_kedisiplinan : '',
+                    'nilai_kinerja' => $nilai ? (string) $nilai->nilai_kinerja : '',
+                    'nilai_kerjasama' => $nilai ? (string) $nilai->nilai_kerjasama : '',
+                    'rata_rata' => $nilai ? (float) $nilai->rata_rata : null,
+                    'catatan' => $nilai->catatan ?? '',
+                    'sudah_dinilai' => (bool) $nilai,
+                ];
+            });
+        }
 
         return Inertia::render('Penilaian/InputPenilaian', [
             'tahun' => $tahun,
             'bulan' => $bulan,
-            'timId' => $timTerpilih,
+            'timId' => $timId,
+            'isPimpinan' => $isPimpinan,
+            'isBulanTerlewati' => $isBulanTerlewati,
             'daftarTim' => $daftarTim,
             'daftarAnggota' => $daftarAnggota,
         ]);
@@ -77,14 +152,13 @@ class PenilaianKinerjaController extends Controller
 
     public function simpan(Request $request): RedirectResponse
     {
-        $pengguna = $request->user();
-        $role = strtolower((string) ($pengguna->role ?? ''));
-        $adalahAdmin = in_array($role, ['super_admin', 'admin', 'operator'], true);
+        $user = $request->user();
+        $tahun = (int) $request->session()->get('tahun_aktif', now('Asia/Jakarta')->year);
+        $now = now('Asia/Jakarta');
 
         $data = $request->validate([
-            'tahun' => ['required', 'integer', 'min:2020', 'max:2100'],
             'bulan' => ['required', 'integer', 'min:1', 'max:12'],
-            'tim_id' => ['required', 'integer', 'exists:tb_tim,id'],
+            'tim_id' => ['nullable', 'integer', 'exists:tb_tim,id'],
             'anggota_id' => ['required', 'integer', 'exists:users,id'],
             'nilai_kedisiplinan' => ['required', 'numeric', 'min:0', 'max:100'],
             'nilai_kinerja' => ['required', 'numeric', 'min:0', 'max:100'],
@@ -92,66 +166,65 @@ class PenilaianKinerjaController extends Controller
             'catatan' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $tim = DB::table('tb_tim')->where('id', $data['tim_id'])->first();
-        abort_if(!$tim, 404);
-        abort_if(!$adalahAdmin && (int) $tim->ketua_id !== (int) $pengguna->id, 403, 'Anda hanya dapat menilai anggota tim Anda sendiri.');
+        $isBulanTerlewati = ($tahun < $now->year) || ($tahun === $now->year && (int) $data['bulan'] < $now->month);
+        abort_unless($isBulanTerlewati, 422, 'Penilaian hanya dapat dilakukan setelah bulan berjalan selesai.');
 
-        $adalahAnggota = DB::table('tb_anggota_tim')
-            ->where('tim_id', $tim->id)
-            ->where('pegawai_id', $data['anggota_id'])
-            ->exists();
-        abort_unless($adalahAnggota, 422, 'Pegawai bukan merupakan anggota pada tim ini.');
+        $isPimpinan = in_array($user->role, ['pimpinan', 'ketua', 'kepala_bps'], true);
+        $isAdmin = in_array($user->role, ['super_admin', 'operator', 'admin'], true);
 
-        $evaluatorId = (int) ($tim->ketua_id ?: $pengguna->id);
-        abort_if($evaluatorId === (int) $data['anggota_id'], 422, 'Ketua tim tidak dapat menilai dirinya sendiri.');
+        if ($isPimpinan) {
+            $isKetuaTim = DB::table('tb_tim')
+                ->where('tahun', (string) $tahun)
+                ->where('ketua_id', $data['anggota_id'])
+                ->exists();
 
-        $masterTahunId = DB::table('master_tahun')->where('tahun', (string) $data['tahun'])->value('id')
-            ?? DB::table('master_tahun')->value('id')
-            ?? 1;
-
-        $rataRata = round(
-            ((float) $data['nilai_kedisiplinan'] + (float) $data['nilai_kinerja'] + (float) $data['nilai_kerjasama']) / 3,
-            2
-        );
-
-        $kondisi = [
-            'periode_tahun' => (int) $data['tahun'],
-            'periode_bulan' => (int) $data['bulan'],
-            'evaluator_id' => $evaluatorId,
-            'anggota_id' => (int) $data['anggota_id'],
-        ];
-
-        $payload = [
-            'master_tahun_id' => $masterTahunId,
-            'nilai_kedisiplinan' => $data['nilai_kedisiplinan'],
-            'nilai_kinerja' => $data['nilai_kinerja'],
-            'nilai_kerjasama' => $data['nilai_kerjasama'],
-            'rata_rata' => $rataRata,
-            'catatan' => $data['catatan'] ?? null,
-            'updated_at' => now(),
-        ];
-
-        $ada = DB::table('tb_penilaian_kinerja')->where($kondisi)->exists();
-        if ($ada) {
-            DB::table('tb_penilaian_kinerja')->where($kondisi)->update($payload);
+            abort_unless($isKetuaTim, 403, 'Pimpinan hanya dapat menilai pegawai yang terdaftar sebagai Ketua Tim.');
         } else {
-            DB::table('tb_penilaian_kinerja')->insert(array_merge($kondisi, $payload, [
-                'created_at' => now(),
-            ]));
+            $hasTim = DB::table('tb_tim')
+                ->where('id', $data['tim_id'])
+                ->where('tahun', (string) $tahun)
+                ->when(!$isAdmin, fn ($q) => $q->where('ketua_id', $user->id))
+                ->exists();
+
+            abort_unless($hasTim, 403, 'Anda tidak memiliki akses untuk menilai tim ini.');
         }
 
-        return back()->with('success', 'Penilaian kinerja berhasil disimpan.');
+        $d = (float) $data['nilai_kedisiplinan'];
+        $k = (float) $data['nilai_kinerja'];
+        $s = (float) $data['nilai_kerjasama'];
+        $rataRata = round(($d + $k + $s) / 3, 2);
+        $masterTahunId = $this->getMasterTahunId($tahun);
+
+        DB::table('tb_penilaian_kinerja')->updateOrInsert(
+            [
+                'periode_tahun' => $tahun,
+                'periode_bulan' => (int) $data['bulan'],
+                'evaluator_id' => $user->id,
+                'anggota_id' => (int) $data['anggota_id'],
+            ],
+            [
+                'master_tahun_id' => $masterTahunId,
+                'nilai_kedisiplinan' => $d,
+                'nilai_kinerja' => $k,
+                'nilai_kerjasama' => $s,
+                'rata_rata' => $rataRata,
+                'catatan' => $data['catatan'] ?? null,
+                'updated_at' => now(),
+                'created_at' => now(),
+            ]
+        );
+
+        return back()->with('success', 'Nilai penilaian berhasil disimpan.');
     }
 
     public function hapus(Request $request, int $id): RedirectResponse
     {
-        $pengguna = $request->user();
-        $role = strtolower((string) ($pengguna->role ?? ''));
-        $adalahAdmin = in_array($role, ['super_admin', 'admin', 'operator'], true);
+        $user = $request->user();
+        $isAdmin = in_array($user->role, ['super_admin', 'operator', 'admin'], true);
 
         $penilaian = DB::table('tb_penilaian_kinerja')->where('id', $id)->first();
-        abort_if(!$penilaian, 404);
-        abort_if(!$adalahAdmin && (int) $penilaian->evaluator_id !== (int) $pengguna->id, 403, 'Anda tidak berhak mereset penilaian ini.');
+        abort_unless($penilaian, 404);
+        abort_unless($isAdmin || (int) $penilaian->evaluator_id === (int) $user->id, 403);
 
         DB::table('tb_penilaian_kinerja')->where('id', $id)->delete();
 
@@ -160,92 +233,110 @@ class PenilaianKinerjaController extends Controller
 
     public function rekap(Request $request): Response
     {
-        $pengguna = $request->user();
-        $role = strtolower((string) ($pengguna->role ?? ''));
+        $user = $request->user();
+        $tahun = (int) $request->session()->get('tahun_aktif', now('Asia/Jakarta')->year);
+        $bulan = $request->input('bulan', 'all');
+        $evaluatorId = $request->input('evaluator_id', 'all');
+        $kategori = $request->input('kategori', 'all');
 
-        abort_unless(
-            in_array($role, ['pimpinan', 'ketua', 'kepala_bps', 'super_admin', 'admin'], true),
-            403,
-            'Hanya Pimpinan yang berwenang melihat rekapitulasi penilaian kinerja.'
-        );
+        $isPimpinan = in_array($user->role, ['pimpinan', 'ketua', 'kepala_bps'], true);
+        $isAdmin = in_array($user->role, ['super_admin', 'operator', 'admin'], true);
 
-        $tahun = $this->tahunAktif($request);
-        $bulan = (string) $request->input('bulan', now('Asia/Jakarta')->month);
-        $evaluatorFilter = (string) $request->input('evaluator_id', 'all');
-
-        $daftarKetua = DB::table('tb_tim as t')
+        $timRows = DB::table('tb_tim as t')
             ->join('users as u', 'u.id', '=', 't.ketua_id')
             ->where('t.tahun', (string) $tahun)
-            ->select('u.id', 'u.name', 't.nama_tim')
             ->orderBy('t.nama_tim')
-            ->get();
+            ->get(['u.id', 'u.name', 't.nama_tim']);
+
+        $timByKetua = $timRows
+            ->groupBy('id')
+            ->map(fn ($items) => $items->pluck('nama_tim')->implode(', '));
+
+        $daftarKetua = $timRows
+            ->unique('id')
+            ->values()
+            ->map(fn ($item) => [
+                'id' => $item->id,
+                'name' => $item->name,
+                'nama_tim' => $timByKetua->get($item->id, $item->nama_tim),
+            ]);
 
         $query = DB::table('tb_penilaian_kinerja as pk')
             ->join('users as anggota', 'anggota.id', '=', 'pk.anggota_id')
-            ->join('users as ketua', 'ketua.id', '=', 'pk.evaluator_id')
-            ->leftJoin('tb_tim as tim', function ($join) use ($tahun) {
-                $join->on('tim.ketua_id', '=', 'pk.evaluator_id')
-                    ->where('tim.tahun', '=', (string) $tahun);
-            })
+            ->join('users as evaluator', 'evaluator.id', '=', 'pk.evaluator_id')
             ->where('pk.periode_tahun', $tahun);
 
-        if ($bulan !== 'all' && $bulan !== '') {
+        if (!$isPimpinan && !$isAdmin) {
+            $query->where('pk.evaluator_id', $user->id);
+        }
+
+        if ($bulan !== 'all') {
             $query->where('pk.periode_bulan', (int) $bulan);
         }
 
-        if ($evaluatorFilter !== 'all' && $evaluatorFilter !== '') {
-            $query->where('pk.evaluator_id', (int) $evaluatorFilter);
+        if ($evaluatorId !== 'all') {
+            $query->where('pk.evaluator_id', (int) $evaluatorId);
+        }
+
+        if ($kategori === 'ketua_tim') {
+            $query->whereIn('evaluator.role', ['pimpinan', 'ketua', 'kepala_bps']);
+        } elseif ($kategori === 'anggota') {
+            $query->whereNotIn('evaluator.role', ['pimpinan', 'ketua', 'kepala_bps']);
         }
 
         $hasil = $query
-            ->select(
+            ->orderByDesc('pk.periode_bulan')
+            ->orderBy('anggota.name')
+            ->get([
                 'pk.id',
                 'pk.periode_bulan',
-                'anggota.name as nama_anggota',
-                'anggota.nip as nip_anggota',
-                'ketua.name as nama_ketua',
-                'tim.nama_tim',
+                'pk.evaluator_id',
+                'pk.anggota_id',
                 'pk.nilai_kedisiplinan',
                 'pk.nilai_kinerja',
                 'pk.nilai_kerjasama',
                 'pk.rata_rata',
-                'pk.catatan'
-            )
-            ->orderByDesc('pk.rata_rata')
-            ->orderBy('anggota.name')
-            ->get()
-            ->map(function ($row) {
-                $row->predikat = $this->predikat((float) $row->rata_rata);
-                return $row;
-            });
+                'pk.catatan',
+                'anggota.name as nama_anggota',
+                'anggota.nip as nip_anggota',
+                'evaluator.name as nama_ketua',
+                'evaluator.role as role_penilai',
+            ])
+            ->map(function ($row) use ($timByKetua) {
+                $isOlehPimpinan = in_array(
+                    strtolower((string) $row->role_penilai),
+                    ['pimpinan', 'ketua', 'kepala_bps'],
+                    true
+                );
 
+                $namaTim = $isOlehPimpinan
+                    ? ($timByKetua->get($row->anggota_id) ?? '-')
+                    : ($timByKetua->get($row->evaluator_id) ?? '-');
+
+                return [
+                    'id' => $row->id,
+                    'periode_bulan' => $row->periode_bulan,
+                    'nilai_kedisiplinan' => $row->nilai_kedisiplinan,
+                    'nilai_kinerja' => $row->nilai_kinerja,
+                    'nilai_kerjasama' => $row->nilai_kerjasama,
+                    'rata_rata' => $row->rata_rata,
+                    'predikat' => $this->hitungPredikat($row->rata_rata !== null ? (float) $row->rata_rata : null),
+                    'catatan' => $row->catatan,
+                    'nama_tim' => $namaTim,
+                    'nama_anggota' => $row->nama_anggota,
+                    'nip_anggota' => $row->nip_anggota,
+                    'nama_ketua' => $row->nama_ketua,
+                    'role_penilai' => $row->role_penilai,
+                ];
+            });
         return Inertia::render('Penilaian/RekapPenilaian', [
             'tahun' => $tahun,
-            'bulan' => $bulan,
-            'evaluatorId' => $evaluatorFilter,
+            'bulan' => (string) $bulan,
+            'evaluatorId' => (string) $evaluatorId,
+            'kategori' => (string) $kategori,
+            'isPimpinanAtauAdmin' => ($isPimpinan || $isAdmin),
             'daftarKetua' => $daftarKetua,
             'hasil' => $hasil,
         ]);
-    }
-
-    private function predikat(float $nilai): string
-    {
-        if ($nilai >= 91) return 'Sangat Baik';
-        if ($nilai >= 76) return 'Baik';
-        if ($nilai >= 61) return 'Cukup';
-        return 'Kurang';
-    }
-
-    private function tahunAktif(Request $request): int
-    {
-        $sekarang = now('Asia/Jakarta');
-        $tahun = (int) $request->session()->get('tahun_aktif', $sekarang->year);
-
-        if ($tahun < 2020 || $tahun > $sekarang->year + 1) {
-            $tahun = $sekarang->year;
-            $request->session()->put('tahun_aktif', $tahun);
-        }
-
-        return $tahun;
     }
 }

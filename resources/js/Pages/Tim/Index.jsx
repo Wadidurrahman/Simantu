@@ -1,0 +1,419 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Head, router, useForm } from '@inertiajs/react';
+import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
+import { Plus, Search, Pencil, Trash2, X, AlertTriangle, RotateCcw, Columns3 } from 'lucide-react';
+
+const ALL_COLUMNS = [
+    { key: 'tahun', label: 'Tahun', defaultVisible: true },
+    { key: 'id_tim', label: 'ID Tim', defaultVisible: true },
+    { key: 'nama_tim', label: 'Nama Tim', defaultVisible: true },
+    { key: 'ketua_tim', label: 'Ketua Tim', defaultVisible: true },
+];
+
+export default function Index({ teams = [], pegawai = [], tahun, canManage = false }) {
+    const [search, setSearch] = useState('');
+    const [colOpen, setColOpen] = useState(false);
+    const toolbarRef = useRef(null);
+
+    const [visibleCols, setVisibleCols] = useState(() =>
+        Object.fromEntries(ALL_COLUMNS.map((c) => [c.key, c.defaultVisible]))
+    );
+
+    const [open, setOpen] = useState(false);
+    const [editing, setEditing] = useState(null);
+    const [deleting, setDeleting] = useState(null);
+    const [deleteProcessing, setDeleteProcessing] = useState(false);
+    const [deleteError, setDeleteError] = useState('');
+
+    const { data, setData, post, put, processing, errors, clearErrors } = useForm({
+        nama_tim: '',
+        ketua_id: '',
+    });
+
+    useEffect(() => {
+        const handleClickOutside = (e) => {
+            if (toolbarRef.current && !toolbarRef.current.contains(e.target)) {
+                setColOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    const filtered = useMemo(() => {
+        const keyword = search.trim().toLowerCase();
+        if (!keyword) return teams;
+
+        return teams.filter((item) =>
+            [item.tahun, item.id, item.nama_tim, item.nama_ketua, item.nip_ketua]
+                .some((val) => String(val ?? '').toLowerCase().includes(keyword))
+        );
+    }, [teams, search]);
+
+    const activeColumns = useMemo(
+        () => ALL_COLUMNS.filter((c) => visibleCols[c.key]),
+        [visibleCols]
+    );
+
+    const isAllSelected = ALL_COLUMNS.every((c) => visibleCols[c.key]);
+
+    const toggleAllColumns = () => {
+        const nextVal = !isAllSelected;
+        setVisibleCols(Object.fromEntries(ALL_COLUMNS.map((c) => [c.key, nextVal])));
+    };
+
+    const toggleColumn = (key) => {
+        setVisibleCols((prev) => ({ ...prev, [key]: !prev[key] }));
+    };
+
+    const openAdd = () => {
+        setEditing(null);
+        clearErrors();
+        setData({
+            nama_tim: '',
+            ketua_id: '',
+        });
+        setOpen(true);
+    };
+
+    const openEdit = (item) => {
+        setEditing(item);
+        clearErrors();
+        setData({
+            nama_tim: item.nama_tim || '',
+            ketua_id: item.ketua_id || '',
+        });
+        setOpen(true);
+    };
+
+    const close = () => {
+        if (processing) return;
+        setOpen(false);
+        setEditing(null);
+        clearErrors();
+    };
+
+    const submit = (e) => {
+        e.preventDefault();
+        const options = {
+            preserveScroll: true,
+            onSuccess: () => {
+                setOpen(false);
+                setEditing(null);
+            },
+        };
+
+        if (editing) {
+            put(route('tim.update', editing.id), options);
+        } else {
+            post(route('tim.store'), options);
+        }
+    };
+
+    const remove = () => {
+        if (!deleting || deleteProcessing) return;
+
+        setDeleteProcessing(true);
+        setDeleteError('');
+
+        router.delete(route('tim.destroy', deleting.id), {
+            preserveScroll: true,
+            onSuccess: () => setDeleting(null),
+            onError: (err) => setDeleteError(Object.values(err).join(' ') || 'Gagal menghapus tim.'),
+            onFinish: () => setDeleteProcessing(false),
+        });
+    };
+
+    const fieldClass = 'w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-600 focus:ring-1 focus:ring-blue-600';
+    const labelClass = 'mb-1 block text-xs font-semibold text-slate-700';
+
+    return (
+        <AuthenticatedLayout>
+            <Head title={`Master Tim ${tahun}`} />
+
+            <div className="w-full max-w-full space-y-4 pb-6">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                        <h1 className="text-base font-semibold tracking-tight text-slate-900">Master Tim</h1>
+                        <p className="mt-0.5 text-xs text-slate-500">Pengelolaan struktur tim kerja dan ketua tim tahun {tahun}</p>
+                    </div>
+
+                    {canManage && (
+                        <button
+                            type="button"
+                            onClick={openAdd}
+                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-blue-600 px-3.5 text-xs font-semibold text-white transition hover:bg-blue-700"
+                        >
+                            <Plus size={14} />
+                            <span>Tambah Tim</span>
+                        </button>
+                    )}
+                </div>
+
+                <div className="relative w-full rounded-lg border border-slate-200 bg-white shadow-sm">
+                    <div ref={toolbarRef} className="flex flex-col gap-2.5 border-b border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="relative w-full sm:w-80">
+                            <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                            <input
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                placeholder="Cari ID tim, nama tim, atau ketua tim..."
+                                className={`${fieldClass} pl-8`}
+                            />
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2">
+                            <div className="relative">
+                                <button
+                                    type="button"
+                                    onClick={() => setColOpen((prev) => !prev)}
+                                    className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition ${
+                                        colOpen
+                                            ? 'border-slate-400 bg-slate-100 text-slate-900'
+                                            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                                    }`}
+                                >
+                                    <Columns3 size={13} />
+                                    <span>Kolom</span>
+                                </button>
+
+                                {colOpen && (
+                                    <div className="absolute right-0 z-50 mt-1.5 w-52 rounded-md border border-slate-200 bg-white p-2.5 shadow-xl">
+                                        <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-1.5">
+                                            <span className="text-[11px] font-semibold text-slate-700">Tampilkan Kolom</span>
+                                            <button type="button" onClick={() => setColOpen(false)} className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+                                                <X size={13} />
+                                            </button>
+                                        </div>
+
+                                        <label className="mb-1 flex cursor-pointer items-center gap-2 rounded bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100">
+                                            <input
+                                                type="checkbox"
+                                                checked={isAllSelected}
+                                                onChange={toggleAllColumns}
+                                                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                            />
+                                            <span>All (Semua Kolom)</span>
+                                        </label>
+
+                                        <div className="space-y-0.5">
+                                            {ALL_COLUMNS.map((col) => (
+                                                <label key={col.key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs text-slate-700 hover:bg-slate-50">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={Boolean(visibleCols[col.key])}
+                                                        onChange={() => toggleColumn(col.key)}
+                                                        className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                                    />
+                                                    <span>{col.label}</span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => setSearch('')}
+                                className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                                <RotateCcw size={13} />
+                                <span>Reset</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="w-full overflow-x-auto">
+                        <table className="w-full table-auto border-collapse text-left text-xs">
+                            <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                                <tr>
+                                    <th className="w-12 px-3 py-2.5 text-center whitespace-nowrap">No</th>
+                                    {activeColumns.map((col) => (
+                                        <th key={col.key} className="px-3 py-2.5 whitespace-nowrap">
+                                            {col.label}
+                                        </th>
+                                    ))}
+                                    {canManage && <th className="w-24 px-3 py-2.5 text-center whitespace-nowrap">Aksi</th>}
+                                </tr>
+                            </thead>
+
+                            <tbody className="divide-y divide-slate-100">
+                                {filtered.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={Math.max(1, activeColumns.length) + 1 + (canManage ? 1 : 0)} className="px-4 py-12 text-center text-xs text-slate-500">
+                                            Belum ada data tim pada tahun {tahun}.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filtered.map((item, idx) => (
+                                        <tr key={item.id} className="transition-colors hover:bg-slate-50/80">
+                                            <td className="px-3 py-2.5 text-center font-mono text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                                                {idx + 1}
+                                            </td>
+                                            {activeColumns.map((col) => {
+                                                if (col.key === 'tahun') {
+                                                    return (
+                                                        <td key={col.key} className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">
+                                                            {item.tahun}
+                                                        </td>
+                                                    );
+                                                }
+                                                if (col.key === 'id_tim') {
+                                                    return (
+                                                        <td key={col.key} className="px-3 py-2.5 font-mono font-semibold text-blue-700 whitespace-nowrap">
+                                                            {item.id}
+                                                        </td>
+                                                    );
+                                                }
+                                                if (col.key === 'nama_tim') {
+                                                    return (
+                                                        <td key={col.key} className="px-3 py-2.5 font-semibold text-slate-900">
+                                                            {item.nama_tim}
+                                                        </td>
+                                                    );
+                                                }
+                                                if (col.key === 'ketua_tim') {
+                                                    return (
+                                                        <td key={col.key} className="px-3 py-2.5">
+                                                            <p className="font-medium text-slate-800">{item.nama_ketua || '-'}</p>
+                                                            {item.nip_ketua && (
+                                                                <p className="mt-0.5 font-mono text-[11px] text-slate-500">{item.nip_ketua}</p>
+                                                            )}
+                                                        </td>
+                                                    );
+                                                }
+                                                return null;
+                                            })}
+
+                                            {canManage && (
+                                                <td className="px-3 py-2.5 whitespace-nowrap">
+                                                    <div className="flex items-center justify-center gap-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openEdit(item)}
+                                                            title="Edit Tim"
+                                                            className="rounded p-1 text-slate-600 hover:bg-slate-100"
+                                                        >
+                                                            <Pencil size={14} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => { setDeleteError(''); setDeleting(item); }}
+                                                            title="Hapus Tim"
+                                                            className="rounded p-1 text-rose-600 hover:bg-rose-50"
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            )}
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-b-lg border-t border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-600">
+                        <span>Menampilkan {filtered.length} dari {teams.length} tim</span>
+                    </div>
+                </div>
+            </div>
+
+            {open && canManage && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+                    <div className="w-full max-w-md overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
+                        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+                            <div>
+                                <h2 className="text-sm font-semibold text-slate-900">{editing ? 'Edit Master Tim' : 'Tambah Master Tim'}</h2>
+                                <p className="mt-0.5 text-xs text-slate-500">Tahun Anggaran {tahun}</p>
+                            </div>
+                            <button type="button" disabled={processing} onClick={close} className="rounded p-1.5 text-slate-400 hover:bg-slate-100">
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <form onSubmit={submit} className="space-y-4 p-5">
+                            {editing && (
+                                <div className="grid grid-cols-2 gap-3 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs">
+                                    <div>
+                                        <span className="text-[11px] text-slate-500">Tahun</span>
+                                        <p className="font-mono font-semibold text-slate-800">{editing.tahun}</p>
+                                    </div>
+                                    <div>
+                                        <span className="text-[11px] text-slate-500">ID Tim</span>
+                                        <p className="font-mono font-semibold text-blue-700">{editing.id}</p>
+                                    </div>
+                                </div>
+                            )}
+
+                            <div>
+                                <label className={labelClass}>Nama Tim <span className="text-rose-600">*</span></label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={data.nama_tim}
+                                    onChange={(e) => setData('nama_tim', e.target.value)}
+                                    placeholder="Contoh: Tim Statistik Sosial"
+                                    className={fieldClass}
+                                />
+                                {errors.nama_tim && <p className="mt-1 text-xs text-rose-600">{errors.nama_tim}</p>}
+                            </div>
+
+                            <div>
+                                <label className={labelClass}>Ketua Tim <span className="text-rose-600">*</span></label>
+                                <select
+                                    required
+                                    value={data.ketua_id}
+                                    onChange={(e) => setData('ketua_id', e.target.value)}
+                                    className={fieldClass}
+                                >
+                                    <option value="">-- Pilih Ketua Tim --</option>
+                                    {pegawai.map((p) => (
+                                        <option key={p.id} value={p.id}>
+                                            {p.name}{p.nip ? ` — ${p.nip}` : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                                {errors.ketua_id && <p className="mt-1 text-xs text-rose-600">{errors.ketua_id}</p>}
+                            </div>
+
+                            <div className="flex justify-end gap-2 border-t border-slate-200 pt-3.5">
+                                <button type="button" disabled={processing} onClick={close} className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                                    Batal
+                                </button>
+                                <button type="submit" disabled={processing} className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+                                    {processing ? 'Menyimpan...' : 'Simpan Tim'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {deleting && (
+                <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+                    <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-5 shadow-xl">
+                        <div className="mb-2.5 flex items-center gap-2 text-rose-600">
+                            <AlertTriangle size={18} />
+                            <h2 className="text-sm font-semibold text-slate-900">Hapus Master Tim?</h2>
+                        </div>
+                        <p className="text-xs leading-relaxed text-slate-600">
+                            Tim <strong>{deleting.nama_tim}</strong> (ID: {deleting.id}) akan dihapus dari daftar tim tahun {tahun}.
+                        </p>
+                        {deleteError && <p className="mt-3 rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{deleteError}</p>}
+                        <div className="mt-4 flex justify-end gap-2">
+                            <button type="button" disabled={deleteProcessing} onClick={() => setDeleting(null)} className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                                Kembali
+                            </button>
+                            <button type="button" disabled={deleteProcessing} onClick={remove} className="rounded-md bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50">
+                                {deleteProcessing ? 'Menghapus...' : 'Hapus Tim'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </AuthenticatedLayout>
+    );
+}

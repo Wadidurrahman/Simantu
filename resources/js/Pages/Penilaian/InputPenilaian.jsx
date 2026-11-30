@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Head, router } from '@inertiajs/react';
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, RotateCcw, Save, Search, Users, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Lock, RotateCcw, Save, Search, Users, X } from 'lucide-react';
 import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
 import CustomSelect from '@/Components/CustomSelect';
 
@@ -39,7 +39,15 @@ const buatHalaman = (aktif, total) => {
     return [1, '...', aktif - 1, aktif, aktif + 1, '...', total];
 };
 
-export default function InputPenilaian({ tahun, bulan, timId, daftarTim = [], daftarAnggota = [] }) {
+export default function InputPenilaian({
+    tahun,
+    bulan,
+    timId,
+    isPimpinan = false,
+    isBulanTerlewati = true,
+    daftarTim = [],
+    daftarAnggota = [],
+}) {
     const [baris, setBaris] = useState(daftarAnggota);
     const [cari, setCari] = useState('');
     const [halaman, setHalaman] = useState(1);
@@ -97,13 +105,14 @@ export default function InputPenilaian({ tahun, bulan, timId, daftarTim = [], da
     };
 
     const simpanBaris = (item) => {
+        if (!isBulanTerlewati) return;
         setMenyimpanId(item.anggota_id);
         router.post(
             route('penilaian.simpan'),
             {
                 tahun,
                 bulan,
-                tim_id: timId,
+                tim_id: isPimpinan ? item.tim_id : timId,
                 anggota_id: item.anggota_id,
                 nilai_kedisiplinan: item.nilai_kedisiplinan,
                 nilai_kinerja: item.nilai_kinerja,
@@ -130,7 +139,7 @@ export default function InputPenilaian({ tahun, bulan, timId, daftarTim = [], da
     const tersaring = baris.filter((item) => {
         const q = cari.trim().toLowerCase();
         if (!q) return true;
-        return [item.nama, item.nip].filter(Boolean).some((v) => String(v).toLowerCase().includes(q));
+        return [item.nama, item.nip, item.nama_tim].filter(Boolean).some((v) => String(v).toLowerCase().includes(q));
     });
 
     const total = tersaring.length;
@@ -144,24 +153,27 @@ export default function InputPenilaian({ tahun, bulan, timId, daftarTim = [], da
     const tombolHal =
         'inline-flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-xs font-medium tabular-nums transition-colors';
     const sudahDinilai = baris.filter((b) => b.sudah_dinilai).length;
+    const labelTarget = isPimpinan ? 'Ketua Tim' : 'Anggota';
 
     return (
         <AuthenticatedLayout>
-            <Head title="Input Penilaian Tim" />
+            <Head title={isPimpinan ? 'Input Penilaian Ketua Tim' : 'Input Penilaian Tim'} />
 
             <div className="flex h-full min-h-0 w-full flex-col gap-3 overflow-hidden">
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
                     <div>
                         <div className="flex items-center gap-2">
                             <h1 className="text-lg font-semibold leading-none tracking-tight text-slate-900">
-                                Penilaian Kinerja Anggota Tim
+                                {isPimpinan ? 'Penilaian Kinerja Ketua Tim' : 'Penilaian Kinerja Anggota Tim'}
                             </h1>
                             <span className="rounded bg-blue-50 px-2 py-0.5 font-mono text-[11px] font-bold text-blue-700">
                                 TA {tahun}
                             </span>
                         </div>
                         <p className="mt-1 text-xs text-slate-500">
-                            Penilaian bersifat rahasia antar ketua tim dan langsung diteruskan ke Pimpinan
+                            {isPimpinan
+                                ? 'Evaluasi kinerja bulanan khusus Ketua Tim berdasarkan daftar Tim Kerja aktif'
+                                : 'Penilaian bersifat rahasia antar ketua tim dan langsung diteruskan ke Pimpinan'}
                         </p>
                     </div>
 
@@ -169,10 +181,19 @@ export default function InputPenilaian({ tahun, bulan, timId, daftarTim = [], da
                         <Users className="h-3.5 w-3.5 text-blue-600" />
                         <span className="font-medium text-slate-600">Progres Dinilai:</span>
                         <span className="font-bold text-slate-900 tabular-nums">
-                            {sudahDinilai} / {baris.length} Anggota
+                            {sudahDinilai} / {baris.length} {labelTarget}
                         </span>
                     </div>
                 </div>
+
+                {!isBulanTerlewati && (
+                    <div className="flex shrink-0 items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-800">
+                        <Lock className="h-4 w-4 shrink-0 text-amber-600" />
+                        <span>
+                            Periode bulan ini belum selesai. Input atau perubahan nilai hanya dapat dilakukan untuk bulan yang sudah terlewati.
+                        </span>
+                    </div>
+                )}
 
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xs">
                     <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
@@ -185,7 +206,7 @@ export default function InputPenilaian({ tahun, bulan, timId, daftarTim = [], da
                                     placeholder="Pilih Bulan"
                                 />
                             </div>
-                            {opsiTim.length > 1 && (
+                            {!isPimpinan && opsiTim.length > 1 && (
                                 <div className="w-56">
                                     <CustomSelect
                                         value={String(timId)}
@@ -204,7 +225,7 @@ export default function InputPenilaian({ tahun, bulan, timId, daftarTim = [], da
                                         setCari(e.target.value);
                                         setHalaman(1);
                                     }}
-                                    placeholder="Cari nama atau NIP anggota..."
+                                    placeholder={isPimpinan ? 'Cari nama ketua atau tim...' : 'Cari nama atau NIP anggota...'}
                                     className="h-9 w-full rounded-md border border-slate-300 bg-white pl-8 pr-7 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
                                 />
                                 {cari && (
@@ -235,7 +256,7 @@ export default function InputPenilaian({ tahun, bulan, timId, daftarTim = [], da
                             <thead>
                                 <tr className="text-[11px] font-semibold uppercase tracking-wider text-slate-700" style={{ height: TINGGI_HEADER }}>
                                     <th className={`${thHeader} w-12 px-3 text-center`}>No</th>
-                                    <th className={`${thHeader} px-3`}>Nama Anggota Tim</th>
+                                    <th className={`${thHeader} px-3`}>{isPimpinan ? 'Nama Ketua Tim & Tim Kerja' : 'Nama Anggota Tim'}</th>
                                     <th className={`${thHeader} w-28 px-2 text-center`}>Disiplin</th>
                                     <th className={`${thHeader} w-28 px-2 text-center`}>Kinerja</th>
                                     <th className={`${thHeader} w-28 px-2 text-center`}>Kerja Sama</th>
@@ -270,7 +291,15 @@ export default function InputPenilaian({ tahun, bulan, timId, daftarTim = [], da
                                                                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                                                             )}
                                                         </div>
-                                                        <span className="block font-mono text-[10px] leading-tight text-slate-500">{item.nip}</span>
+                                                        <div className="flex items-center gap-1.5 text-[10px] leading-tight text-slate-500">
+                                                            <span className="font-mono">{item.nip || '-'}</span>
+                                                            {isPimpinan && item.nama_tim && (
+                                                                <>
+                                                                    <span>•</span>
+                                                                    <span className="truncate font-medium text-blue-700">{item.nama_tim}</span>
+                                                                </>
+                                                            )}
+                                                        </div>
                                                     </td>
                                                     <td className="px-2 text-center">
                                                         <input
@@ -278,10 +307,11 @@ export default function InputPenilaian({ tahun, bulan, timId, daftarTim = [], da
                                                             min={0}
                                                             max={100}
                                                             step="0.01"
+                                                            disabled={!isBulanTerlewati}
                                                             value={item.nilai_kedisiplinan}
                                                             onChange={(e) => ubahNilai(item.anggota_id, 'nilai_kedisiplinan', e.target.value)}
                                                             placeholder="0-100"
-                                                            className="h-8 w-20 rounded border border-slate-300 bg-white px-2 text-center text-xs font-semibold tabular-nums focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                                                            className="h-8 w-20 rounded border border-slate-300 bg-white px-2 text-center text-xs font-semibold tabular-nums focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 disabled:bg-slate-100 disabled:text-slate-400"
                                                         />
                                                     </td>
                                                     <td className="px-2 text-center">
@@ -290,10 +320,11 @@ export default function InputPenilaian({ tahun, bulan, timId, daftarTim = [], da
                                                             min={0}
                                                             max={100}
                                                             step="0.01"
+                                                            disabled={!isBulanTerlewati}
                                                             value={item.nilai_kinerja}
                                                             onChange={(e) => ubahNilai(item.anggota_id, 'nilai_kinerja', e.target.value)}
                                                             placeholder="0-100"
-                                                            className="h-8 w-20 rounded border border-slate-300 bg-white px-2 text-center text-xs font-semibold tabular-nums focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                                                            className="h-8 w-20 rounded border border-slate-300 bg-white px-2 text-center text-xs font-semibold tabular-nums focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 disabled:bg-slate-100 disabled:text-slate-400"
                                                         />
                                                     </td>
                                                     <td className="px-2 text-center">
@@ -302,10 +333,11 @@ export default function InputPenilaian({ tahun, bulan, timId, daftarTim = [], da
                                                             min={0}
                                                             max={100}
                                                             step="0.01"
+                                                            disabled={!isBulanTerlewati}
                                                             value={item.nilai_kerjasama}
                                                             onChange={(e) => ubahNilai(item.anggota_id, 'nilai_kerjasama', e.target.value)}
                                                             placeholder="0-100"
-                                                            className="h-8 w-20 rounded border border-slate-300 bg-white px-2 text-center text-xs font-semibold tabular-nums focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                                                            className="h-8 w-20 rounded border border-slate-300 bg-white px-2 text-center text-xs font-semibold tabular-nums focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 disabled:bg-slate-100 disabled:text-slate-400"
                                                         />
                                                     </td>
                                                     <td className="px-3 text-center">
@@ -323,17 +355,18 @@ export default function InputPenilaian({ tahun, bulan, timId, daftarTim = [], da
                                                     <td className="px-2">
                                                         <input
                                                             type="text"
+                                                            disabled={!isBulanTerlewati}
                                                             value={item.catatan}
                                                             onChange={(e) => ubahNilai(item.anggota_id, 'catatan', e.target.value)}
                                                             placeholder="Catatan evaluasi..."
-                                                            className="h-8 w-full rounded border border-slate-300 bg-white px-2.5 text-xs focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                                                            className="h-8 w-full rounded border border-slate-300 bg-white px-2.5 text-xs focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 disabled:bg-slate-100 disabled:text-slate-400"
                                                         />
                                                     </td>
                                                     <td className="px-2 text-center">
                                                         <div className="inline-flex items-center justify-center gap-1.5">
                                                             <button
                                                                 type="button"
-                                                                disabled={!lengkap || menyimpanId === item.anggota_id}
+                                                                disabled={!isBulanTerlewati || !lengkap || menyimpanId === item.anggota_id}
                                                                 onClick={() => simpanBaris(item)}
                                                                 className="inline-flex h-8 items-center gap-1 rounded-md bg-blue-600 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
                                                             >
@@ -341,7 +374,7 @@ export default function InputPenilaian({ tahun, bulan, timId, daftarTim = [], da
                                                                 <span>{menyimpanId === item.anggota_id ? '...' : 'Simpan'}</span>
                                                             </button>
 
-                                                            {item.sudah_dinilai && item.penilaian_id && (
+                                                            {isBulanTerlewati && item.sudah_dinilai && item.penilaian_id && (
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => setTargetReset(item)}
@@ -369,7 +402,9 @@ export default function InputPenilaian({ tahun, bulan, timId, daftarTim = [], da
                                 ) : (
                                     <tr style={{ height: TINGGI_BARIS * Math.max(3, perHalaman) }}>
                                         <td colSpan={8} className="bg-white px-4 text-center text-xs text-slate-400">
-                                            Belum ada anggota terdaftar pada tim ini.
+                                            {isPimpinan
+                                                ? 'Belum ada Ketua Tim terdaftar pada Master Tim tahun ini.'
+                                                : 'Belum ada anggota terdaftar pada tim ini.'}
                                         </td>
                                     </tr>
                                 )}
@@ -379,7 +414,7 @@ export default function InputPenilaian({ tahun, bulan, timId, daftarTim = [], da
 
                     <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-2">
                         <p className="text-xs font-medium text-slate-500 tabular-nums">
-                            Menampilkan {total === 0 ? 0 : indeksAwal + 1} sampai {indeksAwal + barisTampil.length} dari {total} anggota
+                            Menampilkan {total === 0 ? 0 : indeksAwal + 1} sampai {indeksAwal + barisTampil.length} dari {total} {labelTarget.toLowerCase()}
                         </p>
 
                         <nav className="flex items-center gap-1" aria-label="Navigasi halaman">

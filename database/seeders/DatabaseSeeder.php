@@ -23,100 +23,76 @@ class DatabaseSeeder extends Seeder
             );
         }
 
-        $daftarRole = [
-            'super_admin' => 'Super Admin Uji',
-            'pimpinan' => 'Pimpinan Uji',
-            'operator' => 'Operator Uji',
-            'ketua_tim' => 'Ketua Tim Uji',
-            'pegawai' => 'Pegawai Uji',
-            'mitra' => 'Mitra Uji',
+        $daftarAkun = [
+            'super_admin' => ['name' => 'Super Admin', 'nip' => '999999999999999991'],
+            'pimpinan'    => ['name' => 'Pimpinan',    'nip' => '999999999999999992'],
+            'operator'    => ['name' => 'Operator',    'nip' => '999999999999999993'],
+            'ketua_tim'   => ['name' => 'Ketua Tim',   'nip' => '999999999999999994'],
+            'pegawai'     => ['name' => 'Pegawai',     'nip' => '999999999999999995'],
+            'mitra'       => ['name' => 'Mitra',       'nip' => '999999999999999996'],
         ];
 
+        $kataSandi = '12345678';
         $penggunaUji = [];
         $kredensial = [];
-        $nomor = 1;
 
-        DB::transaction(function () use (
-            $daftarRole,
-            &$penggunaUji,
-            &$kredensial,
-            &$nomor
-        ) {
-            foreach ($daftarRole as $role => $nama) {
-                $username = 'uji_' . $role;
-                $email = $username . '@example.test';
-                $nip = str_pad(
-                    (string) $nomor++,
-                    18,
-                    '9',
-                    STR_PAD_LEFT
-                );
+        DB::statement('SET FOREIGN_KEY_CHECKS=0');
 
-                $pengguna = User::query()
-                    ->where('username', $username)
-                    ->first();
-
-                if ($pengguna && $pengguna->email !== $email) {
-                    throw new RuntimeException(
-                        'Username sudah digunakan akun lain: ' . $username
-                    );
+        try {
+            foreach (['tb_anggota_tim', 'tb_tim', 'users'] as $tabel) {
+                if (Schema::hasTable($tabel)) {
+                    DB::table($tabel)->truncate();
                 }
+            }
 
-                $kataSandi = 'bps12345';
-
-                $pengguna ??= new User();
-
-                $pengguna->name = $nama;
-                $pengguna->username = $username;
-                $pengguna->email = $email;
+            foreach ($daftarAkun as $role => $info) {
+                $pengguna = new User();
+                $pengguna->name = $info['name'];
+                $pengguna->username = $role;
+                $pengguna->email = $role . '@bps.go.id';
                 $pengguna->verifikasi_email = '';
                 $pengguna->password = Hash::make($kataSandi);
+                $pengguna->must_change_password = true;
                 $pengguna->role = $role;
-                $pengguna->nip = $nip;
+                $pengguna->nip = $info['nip'];
                 $pengguna->status = 'aktif';
-
                 $pengguna->save();
 
                 $penggunaUji[$role] = $pengguna;
 
                 $kredensial[] = [
-                    'username' => $username,
+                    'username' => $role,
                     'role' => $role,
-                    'nip' => $nip,
+                    'nip' => $info['nip'],
                     'password' => $kataSandi,
                 ];
             }
 
             $tahunSekarang = now('Asia/Jakarta')->year;
-
-            $daftarTahun = [
-                $tahunSekarang - 1,
-                $tahunSekarang,
-                $tahunSekarang + 1,
-            ];
+            $daftarTahun = [$tahunSekarang - 1, $tahunSekarang, $tahunSekarang + 1];
 
             foreach ($daftarTahun as $tahun) {
-                $tim = Tim::query()->firstOrNew([
-                    'nama_tim' => 'Tim Uji SIMANTU ' . $tahun,
-                    'tahun' => (string) $tahun,
-                ]);
-
+                $tim = new Tim();
+                $tim->nama_tim = 'Tim SIMANTU ' . $tahun;
+                $tim->tahun = (string) $tahun;
                 $tim->ketua_id = $penggunaUji['ketua_tim']->id;
                 $tim->status = 'aktif';
 
                 if (Schema::hasColumn('tb_tim', 'kd_tim')) {
-                    $tim->kd_tim = 'UJI';
+                    $tim->kd_tim = 'TIM01';
                 }
 
                 $tim->save();
 
-                $tim->anggota()->syncWithoutDetaching([
+                $tim->anggota()->sync([
                     $penggunaUji['pegawai']->id,
                 ]);
             }
-        });
+        } finally {
+            DB::statement('SET FOREIGN_KEY_CHECKS=1');
+        }
 
-        $this->command?->info('Akun pengujian SIMANTU berhasil disiapkan.');
+        $this->command?->info('Database dibersihkan dan 6 akun pengujian berhasil dibuat.');
         $this->command?->table(
             ['Username', 'Role', 'NIP', 'Password'],
             $kredensial

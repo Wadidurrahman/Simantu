@@ -23,7 +23,6 @@ export default function ForcePasswordModal({ show }) {
         put(route('password.force.update'));
     };
 
-    // Logika Validasi Sandi Real-time
     const reqLength = data.password.length >= 8;
     const reqUpperLower = /[a-z]/.test(data.password) && /[A-Z]/.test(data.password);
     const reqNumber = /[0-9]/.test(data.password);
@@ -37,36 +36,64 @@ export default function ForcePasswordModal({ show }) {
     let labelColor = 'text-slate-400';
 
     if (data.password) {
-        if (passedRules === 1) { strengthColor = 'bg-red-500'; strengthLabel = 'Sangat Lemah'; labelColor = 'text-red-500'; }
-        else if (passedRules === 2) { strengthColor = 'bg-orange-500'; strengthLabel = 'Lemah'; labelColor = 'text-orange-500'; }
-        else if (passedRules === 3) { strengthColor = 'bg-amber-500'; strengthLabel = 'Kuat'; labelColor = 'text-amber-500'; }
-        else if (passedRules === 4) { strengthColor = 'bg-emerald-500'; strengthLabel = 'Sangat Kuat'; labelColor = 'text-emerald-600'; }
+        if (passedRules === 1) {
+            strengthColor = 'bg-red-500';
+            strengthLabel = 'Sangat Lemah';
+            labelColor = 'text-red-500';
+        } else if (passedRules === 2) {
+            strengthColor = 'bg-orange-500';
+            strengthLabel = 'Lemah';
+            labelColor = 'text-orange-500';
+        } else if (passedRules === 3) {
+            strengthColor = 'bg-amber-500';
+            strengthLabel = 'Kuat';
+            labelColor = 'text-amber-500';
+        } else if (passedRules === 4) {
+            strengthColor = 'bg-emerald-500';
+            strengthLabel = 'Sangat Kuat';
+            labelColor = 'text-emerald-600';
+        }
     }
 
     const RequirementItem = ({ met, label }) => (
-        <div className={`flex items-center gap-1.5 text-[11px] transition-colors duration-300 ${met ? 'text-emerald-600 font-medium' : 'text-slate-400'}`}>
+        <div
+            className={`flex items-center gap-1.5 text-[11px] transition-colors duration-300 ${
+                met ? 'text-emerald-600 font-medium' : 'text-slate-400'
+            }`}
+        >
             {met ? <Check className="w-3.5 h-3.5" strokeWidth={3} /> : <X className="w-3.5 h-3.5" />}
             <span>{label}</span>
         </div>
     );
 
+    const spotlightMask =
+        'radial-gradient(ellipse 92px 28px at calc(100% - 92px) 32px, transparent 92%, black 100%)';
+
     return (
         <>
-            <div className="fixed inset-0 z-50 pointer-events-auto"
-                 style={{ background: 'radial-gradient(circle at calc(100% - 80px) 32px, transparent 35px, rgba(15, 23, 42, 0.45) 45px)' }}
-            ></div>
+            <div
+                className="fixed inset-0 z-50 pointer-events-auto"
+                style={{
+                    background:
+                        'radial-gradient(ellipse 92px 28px at calc(100% - 92px) 32px, transparent 92%, rgba(15, 23, 42, 0.52) 100%)',
+                }}
+            />
 
-            <div className="fixed inset-0 z-40 backdrop-blur-sm pointer-events-none"
-                 style={{
-                     maskImage: 'radial-gradient(circle at calc(100% - 80px) 32px, transparent 35px, black 45px)',
-                     WebkitMaskImage: 'radial-gradient(circle at calc(100% - 80px) 32px, transparent 35px, black 45px)'
-                 }}
-            ></div>
+            <div
+                className="fixed inset-0 z-40 backdrop-blur-sm pointer-events-none"
+                style={{
+                    maskImage: spotlightMask,
+                    WebkitMaskImage: spotlightMask,
+                }}
+            />
 
-            <div className="fixed top-[88px] right-4 sm:right-6 lg:right-10 z-[60] w-full max-w-sm animate-fade-in-up">
-                <div className="absolute -top-2 right-10 w-5 h-5 bg-white rotate-45 rounded-sm shadow-sm border-l border-t border-slate-200"></div>
-
+            <div className="fixed top-[76px] right-4 sm:right-6 z-[60] w-full max-w-sm animate-fade-in-up">
                 <div className="relative bg-white rounded-xl shadow-2xl border border-slate-200 p-5">
+                    <span
+                        aria-hidden="true"
+                        className="absolute -top-2 right-[62px] h-4 w-4 rotate-45 bg-white border-l border-t border-slate-200"
+                    />
+
                     <div className="flex items-start gap-3 mb-4">
                         <div className="bg-red-50 p-2 rounded-lg shrink-0 border border-red-100">
                             <AlertTriangle className="w-5 h-5 text-red-600" strokeWidth={2.5} />
@@ -87,11 +114,15 @@ export default function ForcePasswordModal({ show }) {
 
                     <form onSubmit={submit} className="space-y-4">
                         <div>
-                            <InputLabel htmlFor="password" value="Kata Sandi Baru" className="text-xs font-bold text-slate-800" />
+                            <InputLabel
+                                htmlFor="password"
+                                value="Kata Sandi Baru"
+                                className="text-xs font-bold text-slate-800"
+                            />
                             <div className="relative mt-1">
                                 <TextInput
                                     id="password"
-                                    type={showPassword ? "text" : "password"}
+                                    type={showPassword ? 'text' : 'password'}
                                     value={data.password}
                                     className="block w-full text-sm border-slate-300 focus:border-blue-600 focus:ring-blue-600/20 pr-10 rounded-lg"
                                     isFocused={true}
@@ -107,20 +138,20 @@ export default function ForcePasswordModal({ show }) {
                                 </button>
                             </div>
 
-                            {/* Progress Bar Kekuatan Sandi */}
                             <div className="flex items-center justify-between gap-3 mt-2 h-3">
                                 <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden flex-1">
                                     <div
                                         className={`h-full rounded-full transition-all duration-500 ease-out ${strengthColor}`}
                                         style={{ width: `${strengthPercentage}%` }}
-                                    ></div>
+                                    />
                                 </div>
-                                <span className={`text-[10px] font-bold tracking-wide whitespace-nowrap transition-colors duration-300 ${labelColor}`}>
+                                <span
+                                    className={`text-[10px] font-bold tracking-wide whitespace-nowrap transition-colors duration-300 ${labelColor}`}
+                                >
                                     {strengthLabel}
                                 </span>
                             </div>
 
-                            {/* Checklist Persyaratan Sandi */}
                             <div className="mt-3 bg-slate-50 border border-slate-100 p-2.5 rounded-lg grid grid-cols-2 gap-2">
                                 <RequirementItem met={reqLength} label="Min. 8 karakter" />
                                 <RequirementItem met={reqUpperLower} label="Kapital & kecil" />
@@ -132,11 +163,15 @@ export default function ForcePasswordModal({ show }) {
                         </div>
 
                         <div>
-                            <InputLabel htmlFor="password_confirmation" value="Konfirmasi Kata Sandi" className="text-xs font-bold text-slate-800" />
+                            <InputLabel
+                                htmlFor="password_confirmation"
+                                value="Konfirmasi Kata Sandi"
+                                className="text-xs font-bold text-slate-800"
+                            />
                             <div className="relative mt-1">
                                 <TextInput
                                     id="password_confirmation"
-                                    type={showConfirmPassword ? "text" : "password"}
+                                    type={showConfirmPassword ? 'text' : 'password'}
                                     value={data.password_confirmation}
                                     className="block w-full text-sm border-slate-300 focus:border-blue-600 focus:ring-blue-600/20 pr-10 rounded-lg"
                                     onChange={(e) => setData('password_confirmation', e.target.value)}

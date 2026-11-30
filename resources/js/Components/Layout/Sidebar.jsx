@@ -24,6 +24,7 @@ const navigationItems = [
         name: 'Master Data', icon: Database, roles: ['admin', 'pimpinan', 'ketua_tim'],
         children: [
             { name: 'Master Pegawai', routeName: 'pegawai.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
+            { name: 'Master Tim', routeName: 'tim.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
             { name: 'Master Honor Kegiatan', routeName: 'kegiatan.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
             { name: 'Master Translok', routeName: 'translok.master.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
         ],
@@ -53,8 +54,8 @@ const navigationItems = [
     {
         name: 'Penilaian Kinerja', icon: Award, roles: ['admin', 'pimpinan', 'ketua_tim'],
         children: [
-            { name: 'Input Penilaian Tim', routeName: 'penilaian.input', roles: ['admin', 'ketua_tim'] },
-            { name: 'Rekap Penilaian', routeName: 'penilaian.rekap', roles: ['admin', 'pimpinan'] },
+            { name: 'Input Penilaian', routeName: 'penilaian.input', roles: ['admin', 'pimpinan', 'ketua_tim'] },
+            { name: 'Rekap Penilaian', routeName: 'penilaian.rekap', roles: ['admin', 'pimpinan', 'ketua_tim'] },
         ],
     },
     {

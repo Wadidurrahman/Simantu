@@ -4,13 +4,14 @@ use App\Http\Controllers\PortalController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\KegiatanController;
 use App\Http\Controllers\PegawaiController;
+use App\Http\Controllers\TimController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TranslokMasterController;
 use App\Http\Controllers\TranslokAlokasiController;
 use App\Http\Controllers\TranslokDetailController;
 use App\Http\Controllers\KegiatanPetugasController;
 use App\Http\Controllers\MitraKemitraanController;
-use App\Http\Controllers\BastController;
+use App\Http\Controllers\DokumenMitraController;
 use App\Http\Controllers\RekapController;
 use App\Http\Controllers\PenilaianKinerjaController;
 use Illuminate\Support\Facades\Route;
@@ -44,7 +45,11 @@ Route::middleware('auth')->group(function () {
             Route::get('/honor', fn () => 'Halaman Honorarium Saya')->name('honor');
         });
 
-        Route::get('/bast/{id_a}/cetak', [BastController::class, 'cetak'])->name('bast.cetak');
+        Route::post('/bast/{id_a}/cetak', [DokumenMitraController::class, 'cetak'])->name('bast.cetak');
+        Route::get('/bast/{id_a}/cetak', [DokumenMitraController::class, 'cetak']);
+        Route::post('/dokumen-mitra/simpan', [DokumenMitraController::class, 'simpanPenyesuaian'])->name('dokumen-mitra.simpan');
+        Route::get('/dokumen-mitra/cetak', [DokumenMitraController::class, 'cetakDokumen'])->name('dokumen-mitra.cetak');
+        Route::get('/dokumen-mitra/word', [DokumenMitraController::class, 'exportWord'])->name('dokumen-mitra.word');
 
         Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
         Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
@@ -77,6 +82,7 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/pegawai/search-nip', [PegawaiController::class, 'searchNip'])->name('pegawai.search-nip');
         Route::resource('pegawai', PegawaiController::class)->except(['create', 'show', 'edit']);
+        Route::resource('tim', TimController::class)->except(['create', 'show', 'edit']);
 
         Route::get('/mitra', fn () => 'Halaman Master Mitra')->name('mitra.index');
 

@@ -6,7 +6,6 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -64,7 +63,6 @@ class TranslokMasterController extends Controller
                 $pagu = $volAwal * $rate;
                 $teralokasi = (int) ($item->volume_teralokasi ?? 0);
                 $sisaVol = max(0, $volAwal - $teralokasi);
-                $sisaAnggaran = max(0, $sisaVol * $rate);
 
                 return [
                     'id' => $item->id,
@@ -81,7 +79,7 @@ class TranslokMasterController extends Controller
                     'pagu_anggaran' => $pagu,
                     'volume_teralokasi' => $teralokasi,
                     'sisa_volume' => $sisaVol,
-                    'sisa_anggaran' => $sisaAnggaran,
+                    'sisa_anggaran' => max(0, $sisaVol * $rate),
                     'total_tanggal_realisasi' => (int) ($item->total_tanggal_realisasi ?? 0),
                     'status' => $item->status,
                     'kegiatan' => $item->kegiatan_id ? [
@@ -159,7 +157,7 @@ class TranslokMasterController extends Controller
 
                 $kodeBaru = str_pad((string) (((int) $maksimal) + 1), 3, '0', STR_PAD_LEFT);
 
-                $payload = [
+                DB::table('tb_translok_master')->insert([
                     'tahun' => (string) $tahun,
                     'tim_id' => $data['tim_id'],
                     'kegiatan_id' => $data['kegiatan_id'],
@@ -172,13 +170,7 @@ class TranslokMasterController extends Controller
                     'created_by' => $request->user()->id,
                     'created_at' => now(),
                     'updated_at' => now(),
-                ];
-
-                if (Schema::hasColumn('tb_translok_master', 'pagu_anggaran')) {
-                    $payload['pagu_anggaran'] = (float) $data['vol_a'] * (float) $data['rate'];
-                }
-
-                DB::table('tb_translok_master')->insert($payload);
+                ]);
             }, 3);
         } finally {
             DB::selectOne('SELECT RELEASE_LOCK(?) AS dilepas', [$namaKunci]);
@@ -205,10 +197,16 @@ class TranslokMasterController extends Controller
             $this->pastikanAksesTim($request, (int) $master->tim_id, $tahun);
             $data = $this->validasiMasukan($request, $tahun, $master);
 
-            $jumlahDialokasikan = (int) DB::table('tb_translok_alokasi')
+            $alokasiStats = DB::table('tb_translok_alokasi')
                 ->where('translok_master_id', $master->id)
-                ->where('status', '!=', 'dibatalkan')
-                ->sum('volume');
+                ->selectRaw("
+                    COUNT(*) as total_alokasi,
+                    COALESCE(SUM(CASE WHEN status != 'dibatalkan' THEN volume ELSE 0 END), 0) as jumlah_dialokasikan,
+                    SUM(CASE WHEN status IN ('disetujui', 'selesai') THEN 1 ELSE 0 END) as jumlah_disetujui
+                ")
+                ->first();
+
+            $jumlahDialokasikan = (int) ($alokasiStats->jumlah_dialokasikan ?? 0);
 
             if ($data['vol_a'] < $jumlahDialokasikan) {
                 throw ValidationException::withMessages([
@@ -216,58 +214,46 @@ class TranslokMasterController extends Controller
                 ]);
             }
 
-            $memilikiAlokasi = DB::table('tb_translok_alokasi')
-                ->where('translok_master_id', $master->id)
-                ->exists();
-
             $timBerubah = (int) $master->tim_id !== (int) $data['tim_id'];
             $kegiatanBerubah = (int) ($master->kegiatan_id ?? 0) !== (int) ($data['kegiatan_id'] ?? 0);
 
-            if ($memilikiAlokasi && ($timBerubah || $kegiatanBerubah)) {
+            if ((int) ($alokasiStats->total_alokasi ?? 0) > 0 && ($timBerubah || $kegiatanBerubah)) {
                 throw ValidationException::withMessages([
                     'kegiatan_id' => 'Tim dan kegiatan tidak dapat diubah karena master translok sudah memiliki alokasi.',
                 ]);
             }
 
-            $memilikiPersetujuan = DB::table('tb_translok_alokasi')
-                ->where('translok_master_id', $master->id)
-                ->whereIn('status', ['disetujui', 'selesai'])
-                ->exists();
-
-            $memilikiRealisasi = DB::table('tb_translok_detail as d')
-                ->join('tb_translok_alokasi as a', 'a.id', '=', 'd.translok_alokasi_id')
-                ->where('a.translok_master_id', $master->id)
-                ->where('d.status', 'realisasi')
-                ->exists();
-
             $rateBerubah = number_format((float) $master->rate, 2, '.', '') !== number_format((float) $data['rate'], 2, '.', '');
             $satuanBerubah = $master->satuan !== $data['satuan'];
 
-            if (($memilikiPersetujuan || $memilikiRealisasi) && ($rateBerubah || $satuanBerubah)) {
-                throw ValidationException::withMessages([
-                    'rate' => 'Rate dan satuan tidak dapat diubah setelah terdapat persetujuan atau realisasi.',
-                ]);
-            }
+            if ($rateBerubah || $satuanBerubah) {
+                $memilikiRealisasi = (int) ($alokasiStats->jumlah_disetujui ?? 0) > 0
+                    || DB::table('tb_translok_detail as d')
+                        ->join('tb_translok_alokasi as a', 'a.id', '=', 'd.translok_alokasi_id')
+                        ->where('a.translok_master_id', $master->id)
+                        ->where('d.status', 'realisasi')
+                        ->exists();
 
-            $payload = [
-                'tim_id' => $data['tim_id'],
-                'kegiatan_id' => $data['kegiatan_id'],
-                'uraian' => $data['uraian'],
-                'vol_a' => $data['vol_a'],
-                'satuan' => $data['satuan'],
-                'rate' => $data['rate'],
-                'status' => $data['status'],
-                'updated_at' => now(),
-            ];
-
-            if (Schema::hasColumn('tb_translok_master', 'pagu_anggaran')) {
-                $payload['pagu_anggaran'] = (float) $data['vol_a'] * (float) $data['rate'];
+                if ($memilikiRealisasi) {
+                    throw ValidationException::withMessages([
+                        'rate' => 'Rate dan satuan tidak dapat diubah setelah terdapat persetujuan atau realisasi.',
+                    ]);
+                }
             }
 
             DB::table('tb_translok_master')
                 ->where('id', $master->id)
                 ->where('tahun', (string) $tahun)
-                ->update($payload);
+                ->update([
+                    'tim_id' => $data['tim_id'],
+                    'kegiatan_id' => $data['kegiatan_id'],
+                    'uraian' => $data['uraian'],
+                    'vol_a' => $data['vol_a'],
+                    'satuan' => $data['satuan'],
+                    'rate' => $data['rate'],
+                    'status' => $data['status'],
+                    'updated_at' => now(),
+                ]);
         }, 3);
 
         return back()->with('success', 'Master translok berhasil diperbarui.');
@@ -291,11 +277,7 @@ class TranslokMasterController extends Controller
 
                 $this->pastikanAksesTim($request, (int) $master->tim_id, $tahun);
 
-                $memilikiAlokasi = DB::table('tb_translok_alokasi')
-                    ->where('translok_master_id', $master->id)
-                    ->exists();
-
-                if ($memilikiAlokasi) {
+                if (DB::table('tb_translok_alokasi')->where('translok_master_id', $master->id)->exists()) {
                     throw ValidationException::withMessages([
                         'translok' => 'Master translok tidak dapat dihapus karena sudah digunakan dalam alokasi.',
                     ]);

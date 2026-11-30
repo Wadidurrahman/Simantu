@@ -57,17 +57,16 @@ class TranslokDetailController extends Controller
             ->orderBy('p.name')
             ->get();
 
-        $ids = $alokasi->pluck('id')->toArray();
+        $ids = $alokasi->pluck('id')->all();
 
-        $details = [];
-        if (!empty($ids)) {
-            $details = DB::table('tb_translok_detail')
+        $details = !empty($ids)
+            ? DB::table('tb_translok_detail')
                 ->whereIn('translok_alokasi_id', $ids)
                 ->where('status', '!=', 'dibatalkan')
                 ->orderBy('tanggal')
                 ->get(['id', 'translok_alokasi_id', 'tanggal', 'catatan', 'status'])
-                ->groupBy('translok_alokasi_id');
-        }
+                ->groupBy('translok_alokasi_id')
+            : collect();
 
         $items = $alokasi->map(function ($item) use ($details) {
             $rows = $details->get($item->id, collect());
@@ -84,7 +83,7 @@ class TranslokDetailController extends Controller
                 'tanggal_selesai' => $item->tanggal_selesai,
                 'volume' => (int) $item->volume,
                 'jumlah_detail' => $rows->count(),
-                'details' => $rows->map(fn($detail) => [
+                'details' => $rows->map(fn ($detail) => [
                     'id' => $detail->id,
                     'tanggal' => $detail->tanggal,
                     'catatan' => $detail->catatan,
@@ -140,11 +139,10 @@ class TranslokDetailController extends Controller
                 }
 
                 $isOff = $offDates->has($date);
-                $isTaken = $takenDates->has($date);
 
                 $dates[] = [
                     'date' => $date,
-                    'taken' => $isTaken,
+                    'taken' => $takenDates->has($date),
                     'off' => $isOff,
                     'off_reason' => $isOff ? $offDates->get($date) : null,
                 ];
@@ -184,8 +182,7 @@ class TranslokDetailController extends Controller
                 ]);
             }
 
-            $day = Carbon::parse($data['tanggal']);
-            if ($day->isWeekend()) {
+            if (Carbon::parse($data['tanggal'])->isWeekend()) {
                 throw ValidationException::withMessages([
                     'tanggal' => 'Detail perjalanan tidak dapat dilakukan pada hari libur akhir pekan.',
                 ]);
@@ -193,47 +190,41 @@ class TranslokDetailController extends Controller
 
             $tglOff = DB::table('tb_translok_tgl_off')
                 ->where('tanggal', $data['tanggal'])
-                ->first();
+                ->value('keterangan');
 
-            if ($tglOff) {
+            if ($tglOff !== null) {
                 throw ValidationException::withMessages([
-                    'tanggal' => "Tanggal ini ditetapkan sebagai Tanggal OFF ({$tglOff->keterangan}).",
+                    'tanggal' => "Tanggal ini ditetapkan sebagai Tanggal OFF ({$tglOff}).",
                 ]);
             }
 
-            $detailHitung = DB::table('tb_translok_detail')
-                ->where('translok_alokasi_id', $alokasi->id)
-                ->where('status', '!=', 'dibatalkan')
-                ->count();
+            $cekDetail = DB::table('tb_translok_detail as d')
+                ->join('tb_translok_alokasi as a', 'a.id', '=', 'd.translok_alokasi_id')
+                ->where('d.status', '!=', 'dibatalkan')
+                ->where('a.status', '!=', 'dibatalkan')
+                ->where(function ($q) use ($alokasi, $data) {
+                    $q->where('d.translok_alokasi_id', $alokasi->id)
+                        ->orWhere(function ($q2) use ($alokasi, $data) {
+                            $q2->where('a.pegawai_id', $alokasi->pegawai_id)
+                                ->where('d.tanggal', $data['tanggal']);
+                        });
+                })
+                ->get(['d.translok_alokasi_id', 'd.tanggal']);
 
-            if ($detailHitung >= (int) $alokasi->volume) {
+            if ($cekDetail->where('translok_alokasi_id', $alokasi->id)->count() >= (int) $alokasi->volume) {
                 throw ValidationException::withMessages([
                     'tanggal' => 'Kuota volume alokasi sudah habis.',
                 ]);
             }
 
-            $sudahAda = DB::table('tb_translok_detail')
-                ->where('translok_alokasi_id', $alokasi->id)
-                ->where('tanggal', $data['tanggal'])
-                ->where('status', '!=', 'dibatalkan')
-                ->exists();
-
-            if ($sudahAda) {
+            if ($cekDetail->where('translok_alokasi_id', $alokasi->id)->where('tanggal', $data['tanggal'])->isNotEmpty()) {
                 throw ValidationException::withMessages([
                     'tanggal' => 'Detail perjalanan pada tanggal ini sudah ada.',
                 ]);
             }
 
-            // Periksa jika pegawai punya perjalanan di master alokasi lain di hari yang sama
-            $bentrok = DB::table('tb_translok_detail as d')
-                ->join('tb_translok_alokasi as a', 'a.id', '=', 'd.translok_alokasi_id')
-                ->where('a.pegawai_id', $alokasi->pegawai_id)
-                ->where('d.tanggal', $data['tanggal'])
-                ->where('d.status', '!=', 'dibatalkan')
-                ->exists();
-
-            if ($bentrok) {
-                 throw ValidationException::withMessages([
+            if ($cekDetail->where('tanggal', $data['tanggal'])->isNotEmpty()) {
+                throw ValidationException::withMessages([
                     'tanggal' => 'Pegawai sudah memiliki detail perjalanan di alokasi lain pada tanggal ini.',
                 ]);
             }
@@ -241,7 +232,7 @@ class TranslokDetailController extends Controller
             DB::table('tb_translok_detail')->insert([
                 'translok_alokasi_id' => $alokasi->id,
                 'tanggal' => $data['tanggal'],
-                'status' => 'draft',
+                'status' => 'rencana',
                 'catatan' => $data['catatan'],
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -264,17 +255,16 @@ class TranslokDetailController extends Controller
 
             abort_unless($detail, 404);
 
-            if ($detail->status !== 'draft') {
+            if ($detail->status !== 'rencana') {
                 throw ValidationException::withMessages([
-                    'detail' => 'Hanya detail dengan status draft yang dapat dibatalkan.',
+                    'detail' => 'Hanya detail dengan status rencana yang dapat dibatalkan.',
                 ]);
             }
 
-            $alokasi = $this->kunciAlokasi($request, $detail->translok_alokasi_id, $tahun, true);
+            $this->kunciAlokasi($request, $detail->translok_alokasi_id, $tahun, true);
 
-            $day = Carbon::parse($detail->tanggal);
-            if ($day->isPast() && !$this->bolehKelolaHistoris($request)) {
-                 throw ValidationException::withMessages([
+            if (Carbon::parse($detail->tanggal)->isPast() && !$this->bolehKelolaHistoris($request)) {
+                throw ValidationException::withMessages([
                     'detail' => 'Detail yang sudah terlewat hanya bisa dibatalkan oleh Ketua Tim atau Operator.',
                 ]);
             }
@@ -283,7 +273,7 @@ class TranslokDetailController extends Controller
                 ->where('id', $id)
                 ->update([
                     'status' => 'dibatalkan',
-                    'updated_at' => now()
+                    'updated_at' => now(),
                 ]);
         }, 3);
 
@@ -388,7 +378,6 @@ class TranslokDetailController extends Controller
             return;
         }
 
-        // Ini tidak akan dipanggil untuk 'pegawai' karena sudah di handle di method index
         $query->where($kolom, 0);
     }
 
@@ -445,16 +434,16 @@ class TranslokDetailController extends Controller
                 'super_admin',
                 'operator',
                 'ketua_tim',
-                'pegawai'
+                'pegawai',
             ], true);
     }
 
     private function bolehKelolaHistoris(Request $request): bool
     {
-         return in_array($request->user()->role, [
+        return in_array($request->user()->role, [
             'super_admin',
             'operator',
-            'ketua_tim'
+            'ketua_tim',
         ], true);
     }
 }

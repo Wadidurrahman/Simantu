@@ -15,6 +15,7 @@ class MitraKemitraanController extends Controller
     private function resolveTahun(Request $request): string
     {
         return (string) ($request->input('tahun')
+            ?? session('tahun_aktif')
             ?? session('tahun_anggaran')
             ?? now()->format('Y'));
     }
@@ -53,12 +54,11 @@ class MitraKemitraanController extends Controller
             ? DB::table($mitraTable)->orderBy('nama')->get()
             : collect();
 
-        $pegawaiList = Schema::hasTable('users')
-            ? DB::table('users')
-                ->whereNotIn('role', ['mitra'])
-                ->orderBy('name')
-                ->get(['id', 'name', 'nip', 'username'])
-            : collect();
+        $pegawaiList = DB::table('users')
+            ->whereNotIn('role', ['mitra'])
+            ->where('status', 'aktif')
+            ->orderBy('name')
+            ->get(['id', 'name', 'nip', 'username']);
 
         $query = DB::table('tb_kegiatan_petugas as kp')
             ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
@@ -156,9 +156,8 @@ class MitraKemitraanController extends Controller
         $isMitra = $validated['tipe_petugas'] === 'mitra';
 
         DB::transaction(function () use ($validated, $jmlHr, $isMitra, $request) {
-            // Cek batas SBM Rp3.300.000 per bulan untuk mitra
             if ($isMitra) {
-                $totalSbm = DB::table('tb_kegiatan_petugas')
+                $totalSbm = (float) DB::table('tb_kegiatan_petugas')
                     ->where('tahun', $validated['tahun'])
                     ->where('bulan', $validated['bulan'])
                     ->where('mitra_id', $validated['mitra_id'])
@@ -171,7 +170,6 @@ class MitraKemitraanController extends Controller
                 }
             }
 
-            // Cek duplikasi pada kegiatan dan bulan yang sama
             $exists = DB::table('tb_kegiatan_petugas')
                 ->where('tahun', $validated['tahun'])
                 ->where('bulan', $validated['bulan'])
@@ -196,7 +194,6 @@ class MitraKemitraanController extends Controller
                 'satuan' => $validated['satuan'],
                 'hr_satuan' => $validated['hr_satuan'],
                 'vol' => $validated['vol'],
-                'jml_hr' => $jmlHr,
                 'status' => 'aktif',
                 'created_by' => $request->user()?->id,
                 'created_at' => now(),
@@ -223,7 +220,7 @@ class MitraKemitraanController extends Controller
 
         DB::transaction(function () use ($row, $validated, $jmlHr) {
             if (!empty($row->mitra_id)) {
-                $totalSbmLain = DB::table('tb_kegiatan_petugas')
+                $totalSbmLain = (float) DB::table('tb_kegiatan_petugas')
                     ->where('tahun', $row->tahun)
                     ->where('bulan', $row->bulan)
                     ->where('mitra_id', $row->mitra_id)
@@ -242,7 +239,6 @@ class MitraKemitraanController extends Controller
                 'satuan' => $validated['satuan'],
                 'hr_satuan' => $validated['hr_satuan'],
                 'vol' => $validated['vol'],
-                'jml_hr' => $jmlHr,
                 'updated_at' => now(),
             ]);
         }, 3);
@@ -284,32 +280,46 @@ class MitraKemitraanController extends Controller
                 ]);
             }
 
-            foreach ($sumber as $item) {
-                $exists = DB::table('tb_kegiatan_petugas')
-                    ->where('tahun', $validated['tahun'])
-                    ->where('bulan', $validated['ke_bulan'])
-                    ->where('kegiatan_id', $item->kegiatan_id)
-                    ->when($item->mitra_id, fn ($q) => $q->where('mitra_id', $item->mitra_id))
-                    ->when(!$item->mitra_id && $item->user_id, fn ($q) => $q->where('user_id', $item->user_id))
-                    ->exists();
+            $existing = DB::table('tb_kegiatan_petugas')
+                ->where('tahun', $validated['tahun'])
+                ->where('bulan', $validated['ke_bulan'])
+                ->get(['kegiatan_id', 'mitra_id', 'user_id', 'jml_hr']);
 
-                if ($exists) {
+            $sudahAdaKey = [];
+            $sbmPerMitra = [];
+
+            foreach ($existing as $ex) {
+                if ($ex->mitra_id) {
+                    $sudahAdaKey["{$ex->kegiatan_id}:m:{$ex->mitra_id}"] = true;
+                    $sbmPerMitra[$ex->mitra_id] = ($sbmPerMitra[$ex->mitra_id] ?? 0.0) + (float) $ex->jml_hr;
+                } elseif ($ex->user_id) {
+                    $sudahAdaKey["{$ex->kegiatan_id}:u:{$ex->user_id}"] = true;
+                }
+            }
+
+            $now = now();
+            $createdBy = $request->user()?->id;
+            $batchInsert = [];
+
+            foreach ($sumber as $item) {
+                $key = $item->mitra_id
+                    ? "{$item->kegiatan_id}:m:{$item->mitra_id}"
+                    : "{$item->kegiatan_id}:u:{$item->user_id}";
+
+                if (isset($sudahAdaKey[$key])) {
                     continue;
                 }
 
                 if ($item->mitra_id) {
-                    $totalSbm = DB::table('tb_kegiatan_petugas')
-                        ->where('tahun', $validated['tahun'])
-                        ->where('bulan', $validated['ke_bulan'])
-                        ->where('mitra_id', $item->mitra_id)
-                        ->sum('jml_hr');
-
-                    if (($totalSbm + (float) $item->jml_hr) > 3300000) {
+                    $akumulasi = ($sbmPerMitra[$item->mitra_id] ?? 0.0) + (float) $item->jml_hr;
+                    if ($akumulasi > 3300000) {
                         continue;
                     }
+                    $sbmPerMitra[$item->mitra_id] = $akumulasi;
                 }
 
-                DB::table('tb_kegiatan_petugas')->insert([
+                $sudahAdaKey[$key] = true;
+                $batchInsert[] = [
                     'kegiatan_id' => $item->kegiatan_id,
                     'user_id' => $item->user_id,
                     'mitra_id' => $item->mitra_id,
@@ -320,14 +330,16 @@ class MitraKemitraanController extends Controller
                     'satuan' => $item->satuan,
                     'hr_satuan' => $item->hr_satuan,
                     'vol' => $item->vol,
-                    'jml_hr' => $item->jml_hr,
                     'status' => 'aktif',
-                    'created_by' => $request->user()?->id,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
+                    'created_by' => $createdBy,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
 
-                $copied++;
+            if (!empty($batchInsert)) {
+                DB::table('tb_kegiatan_petugas')->insert($batchInsert);
+                $copied = count($batchInsert);
             }
         }, 3);
 
