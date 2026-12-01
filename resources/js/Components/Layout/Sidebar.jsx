@@ -16,6 +16,7 @@ import {
     ChevronRight,
     ClipboardList,
     Award,
+    Globe,
 } from 'lucide-react';
 
 const navigationItems = [
@@ -25,6 +26,7 @@ const navigationItems = [
         children: [
             { name: 'Master Pegawai', routeName: 'pegawai.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
             { name: 'Master Tim', routeName: 'tim.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
+            { name: 'Master Mitra', routeName: 'mitra.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
             { name: 'Master Honor Kegiatan', routeName: 'kegiatan.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
             { name: 'Master Translok', routeName: 'translok.master.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
         ],
@@ -71,12 +73,39 @@ const navigationItems = [
             { name: 'Monitoring Anggaran', routeName: 'laporan.anggaran', roles: ['admin', 'pimpinan', 'ketua_tim'] },
         ],
     },
+    {
+        name: 'Aplikasi Portal',
+        routeName: 'portal-aplikasi.index',
+        icon: Globe,
+        roles: ['admin'],
+        superAdminOnly: true,
+    },
 ];
+
+const getZiggy = () => (typeof window !== 'undefined' && typeof window.route === 'function' ? window.route : null);
+
+const isRouteActive = (routeName) => {
+    const ziggy = getZiggy();
+    if (!routeName || !ziggy) return false;
+    return ziggy().current(routeName) || ziggy().current(`${routeName}.*`);
+};
+
+const getRouteHref = (routeName) => {
+    const ziggy = getZiggy();
+    if (!routeName || !ziggy) return '#';
+    return ziggy().has(routeName) ? ziggy(routeName) : '#';
+};
 
 export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen }) {
     const { auth, url } = usePage().props;
-    const rawRole = (auth.user?.effective_role || auth.user?.role || auth.user?.role_name || '').toString().toLowerCase();
-    const userRole = ['super_admin', 'operator', 'admin'].includes(rawRole)
+    const rawRole = (auth.user?.effective_role || auth.user?.role || auth.user?.role_name || '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    const userLogin = (auth.user?.username || '').toString().trim().toLowerCase();
+
+    const isSuperAdmin = ['super_admin', 'superadmin', 'super admin'].includes(rawRole) || userLogin === 'superadmin';
+    const userRole = isSuperAdmin || ['operator', 'admin'].includes(rawRole)
         ? 'admin'
         : ['pimpinan', 'ketua', 'kepala_bps'].includes(rawRole)
             ? 'pimpinan'
@@ -88,22 +117,25 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
     const [hoveredFlyout, setHoveredFlyout] = useState(null);
     const closeTimerRef = useRef(null);
 
+    const canAccessItem = (item) => {
+        if (item.superAdminOnly && !isSuperAdmin) return false;
+        return item.roles.includes(userRole);
+    };
+
     useEffect(() => {
         const initialOpenState = {};
 
         navigationItems.forEach((item) => {
-            if (!item.roles.includes(userRole)) return;
-
-            if (item.children) {
-                const visibleChildren = item.children.filter(child => child.roles.includes(userRole));
-                const hasActiveChild = visibleChildren.some(child => route().current(child.routeName) || route().current(child.routeName + '.*'));
-                if (hasActiveChild) initialOpenState[item.name] = true;
+            if (!canAccessItem(item) || !item.children) return;
+            const visibleChildren = item.children.filter(canAccessItem);
+            if (visibleChildren.some(child => isRouteActive(child.routeName))) {
+                initialOpenState[item.name] = true;
             }
         });
 
         setOpenMenus(prev => ({ ...prev, ...initialOpenState }));
         setHoveredFlyout(null);
-    }, [userRole, url]);
+    }, [userRole, isSuperAdmin, url]);
 
     useEffect(() => {
         if (!isCollapsed) {
@@ -147,18 +179,18 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
 
     const renderNavigation = (isMobile = false) => {
         const collapsedState = isMobile ? false : isCollapsed;
-        const filteredNavItems = navigationItems.filter(item => item.roles.includes(userRole));
+        const filteredNavItems = navigationItems.filter(canAccessItem);
 
         return (
             <ul className={`space-y-2 py-5 relative z-10 ${collapsedState ? 'px-3' : 'pl-3 pr-0'}`}>
                 {filteredNavItems.map((item) => {
-                    const visibleChildren = item.children ? item.children.filter(child => child.roles.includes(userRole)) : null;
+                    const visibleChildren = item.children ? item.children.filter(canAccessItem) : null;
 
                     if (item.children && visibleChildren.length === 0) return null;
 
                     const hasActiveChild = visibleChildren
-                        ? visibleChildren.some(child => route().current(child.routeName) || route().current(child.routeName + '.*'))
-                        : (route().current(item.routeName) || route().current(item.routeName + '.*'));
+                        ? visibleChildren.some(child => isRouteActive(child.routeName))
+                        : isRouteActive(item.routeName);
 
                     const isFlyoutTarget = collapsedState && hoveredFlyout?.name === item.name;
 
@@ -216,7 +248,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                                 </button>
                             ) : (
                                 <Link
-                                    href={route().has(item.routeName) ? route(item.routeName) : '#'}
+                                    href={getRouteHref(item.routeName)}
                                     onClick={() => {
                                         setHoveredFlyout(null);
                                         if (isMobile) setIsMobileOpen(false);
@@ -252,12 +284,12 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                                     <div className="overflow-hidden">
                                         <ul className="mt-1 mb-2.5 space-y-1 pl-11 pr-4 relative z-10 w-full">
                                             {visibleChildren.map((child) => {
-                                                const isChildActive = route().current(child.routeName) || route().current(child.routeName + '.*');
+                                                const isChildActive = isRouteActive(child.routeName);
 
                                                 return (
                                                     <li key={child.name}>
                                                         <Link
-                                                            href={route().has(child.routeName) ? route(child.routeName) : '#'}
+                                                            href={getRouteHref(child.routeName)}
                                                             className={`flex items-center py-1.5 text-[12px] transition-colors duration-150 ease-out ${
                                                                 isChildActive
                                                                     ? 'text-blue-700 font-bold'
@@ -323,12 +355,12 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
 
                         <ul className="space-y-1 px-2">
                             {hoveredFlyout.children.map((child) => {
-                                const isChildActive = route().current(child.routeName) || route().current(child.routeName + '.*');
+                                const isChildActive = isRouteActive(child.routeName);
 
                                 return (
                                     <li key={child.name}>
                                         <Link
-                                            href={route().has(child.routeName) ? route(child.routeName) : '#'}
+                                            href={getRouteHref(child.routeName)}
                                             onClick={() => setHoveredFlyout(null)}
                                             className={`flex items-center justify-between rounded-md px-3 py-2 text-xs transition-colors duration-150 ${
                                                 isChildActive
@@ -345,7 +377,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                     </div>
                 ) : (
                     <Link
-                        href={hoveredFlyout.routeName && route().has(hoveredFlyout.routeName) ? route(hoveredFlyout.routeName) : '#'}
+                        href={getRouteHref(hoveredFlyout.routeName)}
                         onClick={() => setHoveredFlyout(null)}
                         onMouseEnter={clearCloseTimer}
                         onMouseLeave={scheduleCloseFlyout}
@@ -414,9 +446,9 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                         <li
                             onMouseEnter={(e) => handleItemMouseEnter(e, { name: 'Pengaturan', routeName: 'profile.edit' }, null)}
                             onMouseLeave={scheduleCloseFlyout}
-                            className={`group/item relative ${route().current('profile.edit') && !isCollapsed ? 'bg-slate-100 rounded-l-2xl w-full z-30' : 'w-full pr-3 z-10'}`}
+                            className={`group/item relative ${isRouteActive('profile.edit') && !isCollapsed ? 'bg-slate-100 rounded-l-2xl w-full z-30' : 'w-full pr-3 z-10'}`}
                         >
-                            {route().current('profile.edit') && !isCollapsed && (
+                            {isRouteActive('profile.edit') && !isCollapsed && (
                                 <>
                                     <div className="absolute -top-5 right-0 w-5 h-5 bg-transparent rounded-br-2xl shadow-[6px_6px_0_6px_#f1f5f9] pointer-events-none z-30" />
                                     <div className="absolute -bottom-5 right-0 w-5 h-5 bg-transparent rounded-tr-2xl shadow-[6px_-6px_0_6px_#f1f5f9] pointer-events-none z-30" />
@@ -424,18 +456,18 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                             )}
 
                             <Link
-                                href={route().has('profile.edit') ? route('profile.edit') : '#'}
+                                href={getRouteHref('profile.edit')}
                                 onClick={() => setHoveredFlyout(null)}
                                 className={`flex items-center py-1.5 transition-colors duration-150 ease-out focus:outline-none ${
-                                    route().current('profile.edit') && !isCollapsed
+                                    isRouteActive('profile.edit') && !isCollapsed
                                         ? 'px-3 text-blue-700'
                                         : isCollapsed ? 'justify-center px-0' : 'px-3 text-slate-800 hover:text-slate-950 hover:bg-white/55 rounded-xl'
                                 }`}
                             >
                                 <div className={`w-[38px] h-[38px] shrink-0 rounded-xl flex items-center justify-center transition-all duration-200 ${
-                                    route().current('profile.edit') && !isCollapsed
+                                    isRouteActive('profile.edit') && !isCollapsed
                                         ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-                                        : (isCollapsed && hoveredFlyout?.name === 'Pengaturan') || (route().current('profile.edit') && isCollapsed)
+                                        : (isCollapsed && hoveredFlyout?.name === 'Pengaturan') || (isRouteActive('profile.edit') && isCollapsed)
                                             ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/40 scale-110 ring-2 ring-white'
                                             : 'bg-white/75 text-slate-700 shadow-sm group-hover/item:bg-blue-600 group-hover/item:text-white'
                                 }`}>
@@ -444,7 +476,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
 
                                 <span className={`whitespace-nowrap overflow-hidden transition-[max-width,opacity,margin] duration-300 ease-in-out ${
                                     isCollapsed ? 'max-w-0 opacity-0 ml-0' : 'max-w-[150px] opacity-100 ml-3'
-                                } text-[13px] ${route().current('profile.edit') ? 'font-bold' : 'font-semibold'}`}>
+                                } text-[13px] ${isRouteActive('profile.edit') ? 'font-bold' : 'font-semibold'}`}>
                                     Pengaturan
                                 </span>
                             </Link>
@@ -487,7 +519,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                             <ul className="py-4 pl-3 pr-3 w-full">
                                 <li className="w-full">
                                     <Link
-                                        href={route().has('profile.edit') ? route('profile.edit') : '#'}
+                                        href={getRouteHref('profile.edit')}
                                         onClick={() => setIsMobileOpen(false)}
                                         className="flex items-center py-2 px-3 text-slate-800 hover:text-slate-950 hover:bg-white/55 rounded-xl transition-colors duration-150 ease-out"
                                     >

@@ -3,7 +3,8 @@ import { Head, router } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
 import { Columns3, Search, X } from 'lucide-react';
 
-const SBM_LIMIT = 3300000;
+export default function RekapMitra({ filters = {}, rekap = [], batasSbm = 3300000 }) {
+    const SBM_LIMIT = Number(batasSbm || 3300000);
 
 const ALL_COLUMNS = [
     { key: 'id_sobat', label: 'ID SOBAT', defaultVisible: true },
@@ -45,14 +46,17 @@ export default function RekapMitra({ filters = {}, rekap = [] }) {
     }, []);
 
     const filtered = useMemo(() => {
-        if (!keyword) return rekap;
-        return rekap.filter((r) =>
-            [r.nama, r.id_sobat, r.asal_kecamatan]
-                .filter(Boolean)
-                .join(' ')
-                .toLowerCase()
-                .includes(keyword)
-        );
+        const list = keyword
+            ? rekap.filter((r) =>
+                [r.nama, r.id_sobat, r.asal_kecamatan]
+                    .filter(Boolean)
+                    .join(' ')
+                    .toLowerCase()
+                    .includes(keyword)
+            )
+            : [...rekap];
+
+        return list.sort((a, b) => Number(b.total_honor || 0) - Number(a.total_honor || 0));
     }, [rekap, keyword]);
 
     const activeColumns = useMemo(

@@ -2,7 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -10,95 +11,81 @@ class PortalController extends Controller
 {
     public function index(): Response
     {
-        $config = config('portal', []);
-        $hero = $config['hero'] ?? [];
-        $contact = $config['contact'] ?? [];
-        $phone = preg_replace('/[^0-9+]/', '', $contact['phone'] ?? '');
+        $categories = [
+            ['id' => 'internal', 'label' => 'Tools Internal'],
+            ['id' => 'official', 'label' => 'Official BPS Resmi'],
+        ];
 
-        $applications = collect($config['applications'] ?? [])
-            ->filter(fn (array $item) => ($item['enabled'] ?? false) === true)
-            ->map(function (array $item): array {
-                $routeName = $item['route'] ?? null;
-                $url = $routeName && Route::has($routeName) ? route($routeName, [], false) : ($item['url'] ?? null);
-                $safeUrl = $this->safeUrl($url);
+        $applications = Schema::hasTable('portal_aplikasi')
+            ? DB::table('portal_aplikasi')
+                ->where('is_active', 1)
+                ->orderBy('urutan')
+                ->orderBy('id')
+                ->get()
+                ->map(function ($item) {
+                    $item->role = $item->role ?? 'all';
+                    $item->external = (bool) $item->external;
+                    $item->is_maintenance = (bool) ($item->is_maintenance ?? false);
+                    return $item;
+                })
+            : collect();
 
-                return [
-                    'id' => $item['id'],
-                    'name' => $item['name'],
-                    'description' => $item['description'] ?? '',
-                    'category' => $item['category'] ?? '',
-                    'audience' => $item['audience'] ?? '',
-                    'logo' => $this->safeUrl($item['logo'] ?? null, false),
-                    'url' => $safeUrl,
-                    'external' => (bool) ($item['external'] ?? ($safeUrl && str_starts_with($safeUrl, 'https://'))),
-                ];
-            })->values()->all();
-
-        $banners = collect($config['banners'] ?? [])->map(fn (array $item, int $index): array => [
-            'id' => $item['id'] ?? $index,
-            'label' => $item['label'] ?? 'INFORMASI',
-            'title' => $item['title'],
-            'description' => $item['description'] ?? '',
-            'image' => $this->safeUrl($item['image'] ?? null, false),
-            'image_alt' => $item['image_alt'] ?? '',
-            'url' => $this->safeUrl($item['url'] ?? null),
-            'button' => $item['button'] ?? 'Selengkapnya',
-        ])->values()->all();
-
-        $services = collect($config['services'] ?? [])->map(fn (array $item): array => [
-            'id' => $item['id'],
-            'title' => $item['title'],
-            'description' => $item['description'] ?? '',
-            'url' => $this->safeUrl($item['url'] ?? null),
-            'action' => $item['action'] ?? 'Akses layanan',
-        ])->values()->all();
-
-        return Inertia::render('Portal/Index', [
-            'portal' => [
-                'title' => $config['title'] ?? 'Portal BPS Kota Probolinggo',
-                'institution' => $config['institution'] ?? 'BPS Kota Probolinggo',
-                'description' => $config['description'] ?? '',
-                'logo' => $this->safeUrl($config['logo'] ?? null, false),
-                'hero' => [
-                    'image' => $this->safeUrl($hero['image'] ?? null, false),
-                    'image_mobile' => $this->safeUrl($hero['image_mobile'] ?? null, false),
-                    'foreground' => $this->safeUrl($hero['foreground'] ?? null, false),
-                    'foreground_mobile' => $this->safeUrl($hero['foreground_mobile'] ?? null, false),
-                    'alt' => $hero['alt'] ?? '',
-                    'foreground_alt' => $hero['foreground_alt'] ?? '',
-                    'caption' => $hero['caption'] ?? '',
+        $portal = [
+            'title' => 'Portal Aplikasi Kerja — BPS Kota Probolinggo',
+            'description' => 'Satu pintu akses seluruh aplikasi internal, manajemen kegiatan, dan layanan resmi BPS Kota Probolinggo.',
+            'institution' => 'BPS Kota Probolinggo',
+            'hero' => [
+                'badge' => 'PORTAL TERPADU BPS KOTA PROBOLINGGO',
+                'title' => 'Satu Pintu Akses Aplikasi Kerja & Layanan Statistik',
+                'subtitle' => 'Temukan dan buka seluruh sistem operasional internal, pengelolaan mitra, perjalanan dinas, serta aplikasi resmi BPS dengan cepat dan terstruktur.',
+            ],
+            'services' => [
+                [
+                    'id' => 'akun',
+                    'title' => 'Bantuan Akun & Akses Sistem',
+                    'description' => 'Reset kata sandi, aktivasi akun mitra/pegawai baru, dan penyesuaian hak akses tim kerja.',
+                    'action' => 'Masuk ke Sistem',
+                    'url' => '/login',
                 ],
-                'services' => $services,
-                'contact' => [
-                    'address' => $contact['address'] ?? '',
-                    'hours' => $contact['hours'] ?? '',
-                    'phone' => $contact['phone'] ?? '',
-                    'phone_href' => preg_match('/^\+?[0-9]{6,16}$/D', $phone) ? 'tel:' . $phone : null,
-                    'email' => filter_var($contact['email'] ?? '', FILTER_VALIDATE_EMAIL) ?: null,
-                    'maps_url' => $this->safeUrl($contact['maps_url'] ?? null, false),
+                [
+                    'id' => 'administrasi',
+                    'title' => 'Administrasi Kemitraan & SPJ',
+                    'description' => 'Pengelolaan alokasi honorarium mitra, pencetakan BAST/SPK, serta pemantauan batas SBM bulanan.',
+                    'action' => 'Buka SIMANTU',
+                    'url' => '/login',
+                ],
+                [
+                    'id' => 'website',
+                    'title' => 'Website Resmi BPS Kota Probolinggo',
+                    'description' => 'Akses publikasi data statistik, berita resmi statistik, dan layanan konsultasi data publik.',
+                    'action' => 'Kunjungi Website',
+                    'url' => 'https://probolinggokota.bps.go.id',
                 ],
             ],
-            'categories' => $config['categories'] ?? [],
+            'contact' => [
+                'address' => 'Jl. Raya Panglima Sudirman No. 235, Kota Probolinggo, Jawa Timur',
+                'email' => 'bps3574@bps.go.id',
+                'phone' => '(0335) 421512',
+            ],
+        ];
+
+        $banners = [
+            [
+                'id' => 'se2026',
+                'badge' => 'AGENDA STRATEGIS 2026',
+                'title' => 'Kesiapan Operasional & Pengelolaan Mitra Statistik',
+                'description' => 'Pastikan seluruh penugasan mitra, realisasi kegiatan, dan dokumen BAST terinput tepat waktu melalui SIMANTU.',
+                'actionLabel' => 'Masuk ke SIMANTU',
+                'actionUrl' => '/login',
+            ],
+        ];
+
+        return Inertia::render('Portal/Index', [
+            'portal' => $portal,
             'applications' => $applications,
+            'categories' => $categories,
             'banners' => $banners,
             'year' => (int) now()->format('Y'),
         ]);
-    }
-
-    private function safeUrl(mixed $value, bool $allowFragment = true): ?string
-    {
-        if (!is_string($value) || $value === '' || preg_match('/[\x00-\x20\x7F]/', $value) || str_contains($value, '\\')) return null;
-        if (str_starts_with($value, '#')) return $allowFragment && preg_match('/^#[a-zA-Z][a-zA-Z0-9_-]*$/D', $value) ? $value : null;
-        if (str_starts_with($value, '/') && !str_starts_with($value, '//')) return $value;
-        if (
-            filter_var($value, FILTER_VALIDATE_URL)
-            && strtolower((string) parse_url($value, PHP_URL_SCHEME)) === 'https'
-            && parse_url($value, PHP_URL_USER) === null
-            && parse_url($value, PHP_URL_PASS) === null
-        ) {
-            return $value;
-        }
-
-        return null;
     }
 }

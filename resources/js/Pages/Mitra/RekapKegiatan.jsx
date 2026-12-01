@@ -41,14 +41,17 @@ export default function RekapKegiatan({ filters = {}, rekap = [] }) {
     }, []);
 
     const filtered = useMemo(() => {
-        if (!keyword) return rekap;
-        return rekap.filter((r) =>
-            [r.nama_tim, r.kd_giat, r.ur_giat]
-                .filter(Boolean)
-                .join(' ')
-                .toLowerCase()
-                .includes(keyword)
-        );
+        const list = keyword
+            ? rekap.filter((r) =>
+                [r.nama_tim, r.kd_giat, r.ur_giat]
+                    .filter(Boolean)
+                    .join(' ')
+                    .toLowerCase()
+                    .includes(keyword)
+            )
+            : [...rekap];
+
+        return list.sort((a, b) => Number(b.total_honor || 0) - Number(a.total_honor || 0));
     }, [rekap, keyword]);
 
     const activeColumns = useMemo(

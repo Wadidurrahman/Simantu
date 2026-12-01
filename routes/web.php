@@ -1,21 +1,25 @@
 <?php
 
-use App\Http\Controllers\PortalController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\KegiatanController;
-use App\Http\Controllers\PegawaiController;
-use App\Http\Controllers\TimController;
-use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\TranslokMasterController;
-use App\Http\Controllers\TranslokAlokasiController;
-use App\Http\Controllers\TranslokDetailController;
-use App\Http\Controllers\KegiatanPetugasController;
-use App\Http\Controllers\MitraKemitraanController;
 use App\Http\Controllers\DokumenMitraController;
-use App\Http\Controllers\RekapController;
+use App\Http\Controllers\KegiatanController;
+use App\Http\Controllers\KegiatanPetugasController;
+use App\Http\Controllers\MasterMitraController;
+use App\Http\Controllers\MitraKemitraanController;
+use App\Http\Controllers\PegawaiController;
 use App\Http\Controllers\PenilaianKinerjaController;
+use App\Http\Controllers\PortalController;
+use App\Http\Controllers\PortalMitraController;
+use App\Http\Controllers\PortalAplikasiController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RealisasiKegiatanController;
+use App\Http\Controllers\RekapController;
+use App\Http\Controllers\TimController;
+use App\Http\Controllers\TranslokAlokasiController;
+use App\Http\Controllers\TranslokBookingWindowController;
+use App\Http\Controllers\TranslokDetailController;
+use App\Http\Controllers\TranslokMasterController;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 Route::get('/', [PortalController::class, 'index'])->name('portal');
 
@@ -24,6 +28,15 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware(['verified', 'force.password'])->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+        Route::prefix('portal-aplikasi')->name('portal-aplikasi.')->group(function () {
+            Route::get('/', [PortalAplikasiController::class, 'index'])->name('index');
+            Route::post('/', [PortalAplikasiController::class, 'store'])->name('store');
+            Route::post('/{id}', [PortalAplikasiController::class, 'update'])->name('update');
+            Route::patch('/{id}/toggle', [PortalAplikasiController::class, 'toggleActive'])->name('toggle');
+            Route::patch('/{id}/toggle-maintenance', [PortalAplikasiController::class, 'toggleMaintenance'])->name('toggle-maintenance');
+            Route::delete('/{id}', [PortalAplikasiController::class, 'destroy'])->name('destroy');
+        });
 
         Route::get('/laporan/rekap', [RekapController::class, 'rekapHonor'])->name('laporan.rekap');
         Route::get('/laporan/anggaran', [RekapController::class, 'monitoringAnggaran'])->name('laporan.anggaran');
@@ -41,12 +54,17 @@ Route::middleware('auth')->group(function () {
             Route::get('/rekap-mitra', [MitraKemitraanController::class, 'rekapMitra'])->name('rekap-mitra');
             Route::get('/rekap-kegiatan', [MitraKemitraanController::class, 'rekapKegiatan'])->name('rekap-kegiatan');
 
-            Route::get('/tugas', fn () => 'Halaman Tugas Saya')->name('tugas');
-            Route::get('/honor', fn () => 'Halaman Honorarium Saya')->name('honor');
+            Route::get('/tugas', [PortalMitraController::class, 'tugas'])->name('tugas');
+            Route::get('/honor', [PortalMitraController::class, 'honor'])->name('honor');
+
+            Route::post('/kemitraan/{id}/unlock-bast', [MitraKemitraanController::class, 'unlockBast'])->name('kemitraan.unlock-bast');
+            Route::post('/kemitraan/tandai-dibayar', [MitraKemitraanController::class, 'tandaiDibayar'])->name('kemitraan.tandai-dibayar');
         });
 
-        Route::post('/bast/{id_a}/cetak', [DokumenMitraController::class, 'cetak'])->name('bast.cetak');
-        Route::get('/bast/{id_a}/cetak', [DokumenMitraController::class, 'cetak']);
+        Route::resource('mitra', MasterMitraController::class)->except(['create', 'show', 'edit']);
+
+        Route::match(['get', 'post'], '/bast/{id_a}/cetak', [DokumenMitraController::class, 'cetak'])->name('bast.cetak');
+        Route::get('/dokumen-mitra', [DokumenMitraController::class, 'index'])->name('dokumen-mitra.index');
         Route::post('/dokumen-mitra/simpan', [DokumenMitraController::class, 'simpanPenyesuaian'])->name('dokumen-mitra.simpan');
         Route::get('/dokumen-mitra/cetak', [DokumenMitraController::class, 'cetakDokumen'])->name('dokumen-mitra.cetak');
         Route::get('/dokumen-mitra/word', [DokumenMitraController::class, 'exportWord'])->name('dokumen-mitra.word');
@@ -55,7 +73,9 @@ Route::middleware('auth')->group(function () {
         Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
         Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
-        Route::get('/kegiatan/realisasi', fn () => Inertia::render('Kegiatan/Realisasi'))->name('kegiatan.realisasi');
+        Route::get('/kegiatan/realisasi', [RealisasiKegiatanController::class, 'index'])->name('kegiatan.realisasi');
+        Route::post('/kegiatan/realisasi', [RealisasiKegiatanController::class, 'store'])->name('kegiatan.realisasi.store');
+        Route::put('/kegiatan/realisasi/{id}', [RealisasiKegiatanController::class, 'update'])->name('kegiatan.realisasi.update');
         Route::resource('kegiatan', KegiatanController::class)->except(['create', 'show', 'edit']);
 
         Route::prefix('translok')->group(function () {
@@ -78,13 +98,15 @@ Route::middleware('auth')->group(function () {
             Route::delete('/detail/{id}', [TranslokDetailController::class, 'destroy'])->name('translok.detail.destroy');
 
             Route::get('/view', [TranslokDetailController::class, 'view'])->name('translok.view.index');
+
+            Route::get('/booking-window', [TranslokBookingWindowController::class, 'index'])->name('translok.booking-window.index');
+            Route::post('/booking-window', [TranslokBookingWindowController::class, 'store'])->name('translok.booking-window.store');
+            Route::delete('/booking-window/{bookingWindow}', [TranslokBookingWindowController::class, 'destroy'])->name('translok.booking-window.destroy');
         });
 
         Route::get('/pegawai/search-nip', [PegawaiController::class, 'searchNip'])->name('pegawai.search-nip');
         Route::resource('pegawai', PegawaiController::class)->except(['create', 'show', 'edit']);
         Route::resource('tim', TimController::class)->except(['create', 'show', 'edit']);
-
-        Route::get('/mitra', fn () => 'Halaman Master Mitra')->name('mitra.index');
 
         Route::prefix('penilaian')->name('penilaian.')->group(function () {
             Route::get('/input', [PenilaianKinerjaController::class, 'input'])->name('input');

@@ -75,7 +75,6 @@ class PenilaianKinerjaController extends Controller
             ->keyBy('anggota_id');
 
         if ($isPimpinan) {
-            // MODE PIMPINAN: Target penilaian HANYA Ketua Tim yang terdaftar di tb_tim
             $daftarAnggota = $daftarTim
                 ->filter(fn ($t) => !empty($t->ketua_id) && (int) $t->ketua_id !== (int) $user->id)
                 ->unique('ketua_id')
@@ -104,7 +103,6 @@ class PenilaianKinerjaController extends Controller
                     ];
                 });
         } else {
-            // MODE KETUA TIM / ADMIN: Target penilaian adalah anggota tim
             $selectedTim = $daftarTim->firstWhere('id', $timId);
             $ketuaTimId = $selectedTim->ketua_id ?? $user->id;
 
@@ -114,9 +112,16 @@ class PenilaianKinerjaController extends Controller
                 ->where('u.id', '!=', $ketuaTimId)
                 ->orderBy('u.name');
 
-            if (Schema::hasTable('tb_tim_anggota') && $timId > 0) {
-                $anggotaQuery->join('tb_tim_anggota as ta', 'ta.user_id', '=', 'u.id')
-                    ->where('ta.tim_id', $timId);
+            if ($timId > 0) {
+                if (Schema::hasTable('tb_anggota_tim')) {
+                    $kolomAnggota = Schema::hasColumn('tb_anggota_tim', 'pegawai_id') ? 'pegawai_id' : 'user_id';
+                    $anggotaQuery->join('tb_anggota_tim as ta', "ta.{$kolomAnggota}", '=', 'u.id')
+                        ->where('ta.tim_id', $timId);
+                } elseif (Schema::hasTable('tb_tim_anggota')) {
+                    $kolomAnggota = Schema::hasColumn('tb_tim_anggota', 'pegawai_id') ? 'pegawai_id' : 'user_id';
+                    $anggotaQuery->join('tb_tim_anggota as ta', "ta.{$kolomAnggota}", '=', 'u.id')
+                        ->where('ta.tim_id', $timId);
+                }
             }
 
             $daftarAnggota = $anggotaQuery->get(['u.id', 'u.name', 'u.nip'])->map(function ($peg) use ($nilaiTersimpan, $selectedTim) {
@@ -329,6 +334,7 @@ class PenilaianKinerjaController extends Controller
                     'role_penilai' => $row->role_penilai,
                 ];
             });
+
         return Inertia::render('Penilaian/RekapPenilaian', [
             'tahun' => $tahun,
             'bulan' => (string) $bulan,

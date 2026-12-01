@@ -29,6 +29,7 @@ function ApplicationDirectory({ applications, categories }) {
     const [category, setCategory] = useState('all');
     const [isPaused, setIsPaused] = useState(false);
     const [activeIndex, setActiveIndex] = useState(0);
+    const [devApp, setDevApp] = useState(null);
 
     const search = query.trim().toLocaleLowerCase('id');
     const filtered = applications.filter((item) => {
@@ -103,7 +104,7 @@ function ApplicationDirectory({ applications, categories }) {
 
     useEffect(() => {
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-        if (isPaused || reducedMotion.matches || filtered.length <= 3) return;
+        if (isPaused || devApp || reducedMotion.matches || filtered.length <= 3) return;
 
         const timer = window.setInterval(() => {
             const track = trackRef.current;
@@ -124,7 +125,7 @@ function ApplicationDirectory({ applications, categories }) {
         }, 3800);
 
         return () => window.clearInterval(timer);
-    }, [isPaused, filtered.length]);
+    }, [isPaused, devApp, filtered.length]);
 
     const handleTrackScroll = () => {
         const track = trackRef.current;
@@ -219,6 +220,13 @@ function ApplicationDirectory({ applications, categories }) {
                         {filtered.map((item) => (
                             <li
                                 key={item.id}
+                                onClickCapture={(e) => {
+                                    if (item.is_maintenance) {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        setDevApp(item);
+                                    }
+                                }}
                                 className="w-full shrink-0 snap-start sm:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)]"
                             >
                                 <ApplicationCard application={item} categoryLabel={labels[item.category] ?? 'Aplikasi'} />
@@ -265,13 +273,48 @@ function ApplicationDirectory({ applications, categories }) {
                     )}
                 </div>
             )}
+
+            {devApp && (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    onClick={() => setDevApp(null)}
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-2xl"
+                    >
+                        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-2xl text-amber-600">
+                            🛠️
+                        </div>
+                        <span className="mt-4 inline-block rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-800">
+                            Dalam Pengembangan
+                        </span>
+                        <h3 className="mt-3 text-xl font-extrabold text-slate-900">{devApp.name}</h3>
+                        <p className="mt-2 text-sm leading-6 text-slate-600">
+                            {devApp.maintenance_note ||
+                                'Aplikasi atau sistem ini sedang dalam tahap pengembangan dan penyempurnaan oleh tim IT BPS Kota Probolinggo.'}
+                        </p>
+                        <div className="mt-6 flex justify-center">
+                            <button
+                                type="button"
+                                onClick={() => setDevApp(null)}
+                                className="rounded-xl bg-sky-900 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-600"
+                            >
+                                Mengerti
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </section>
     );
 }
 
-export default function Index({ portal, applications = [], categories = [], banners = [], year }) {
+export default function Index({ portal = {}, applications = [], categories = [], banners = [], year }) {
     const mainRef = useRef(null);
-    const { services = [], contact = {} } = portal;
+    const { services = [], contact = {} } = portal || {};
 
     useEffect(() => {
         const root = document.documentElement;
