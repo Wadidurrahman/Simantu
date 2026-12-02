@@ -147,15 +147,42 @@ class TranslokAlokasiController extends Controller
             $queryPegawai->where('id', $request->user()->id);
         }
 
+        $jadwalKegiatanBulanIni = DB::table('tb_kegiatan_petugas as kp')
+            ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+            ->whereNotNull('kp.user_id')
+            ->where('kp.status', '!=', 'dibatalkan')
+            ->where('k.is_active', 1)
+            ->where('k.status', '!=', 'dibatalkan')
+            ->whereNotNull('k.tanggal_mulai')
+            ->whereNotNull('k.tanggal_selesai')
+            ->whereDate('k.tanggal_mulai', '<=', $akhirBulan)
+            ->whereDate('k.tanggal_selesai', '>=', $awalBulan)
+            ->get([
+                'kp.user_id',
+                'k.ur_giat',
+                'k.tanggal_mulai',
+                'k.tanggal_selesai',
+            ])
+            ->groupBy('user_id');
+
         $pegawai = $queryPegawai
             ->orderBy('name')
             ->get(['id', 'nip', 'name', 'role'])
-            ->map(fn ($item) => [
-                'id' => $item->id,
-                'nip' => $item->nip,
-                'name' => $item->name,
-                'role' => $item->role,
-            ])
+            ->map(function ($item) use ($jadwalKegiatanBulanIni) {
+                $jadwal = $jadwalKegiatanBulanIni->get($item->id, collect());
+
+                return [
+                    'id' => $item->id,
+                    'nip' => $item->nip,
+                    'name' => $item->name,
+                    'role' => $item->role,
+                    'jadwal_kegiatan' => $jadwal->map(fn ($j) => [
+                        'nama_kegiatan' => $j->ur_giat,
+                        'tanggal_mulai' => $j->tanggal_mulai,
+                        'tanggal_selesai' => $j->tanggal_selesai,
+                    ])->values()->all(),
+                ];
+            })
             ->all();
 
         $tanggalOff = DB::table('tb_translok_tgl_off')
@@ -196,6 +223,12 @@ class TranslokAlokasiController extends Controller
             }
 
             $this->kunciPegawai($data['pegawai_id']);
+            $this->pastikanTidakBentrokKegiatan(
+                $data['pegawai_id'],
+                $data['tanggal_mulai'],
+                $data['tanggal_selesai'],
+                $master->kegiatan_id
+            );
 
             [$awalBulan, $akhirBulan] = $this->batasBulan($tahun, $data['bulan']);
 
@@ -289,6 +322,13 @@ class TranslokAlokasiController extends Controller
                     'tanggal_mulai' => 'Bulan alokasi tidak dapat diubah.',
                 ]);
             }
+
+            $this->pastikanTidakBentrokKegiatan(
+                $alokasi->pegawai_id,
+                $data['tanggal_mulai'],
+                $data['tanggal_selesai'],
+                $master->kegiatan_id
+            );
 
             $detailStats = DB::table('tb_translok_detail')
                 ->where('translok_alokasi_id', $id)
@@ -447,6 +487,32 @@ class TranslokAlokasiController extends Controller
         DB::table('tb_translok_tgl_off')->where('tanggal', $tanggal)->delete();
 
         return back()->with('success', 'Tanggal OFF berhasil dihapus.');
+    }
+
+    private function pastikanTidakBentrokKegiatan(int $pegawaiId, string $mulai, string $selesai, ?int $kecualiKegiatanId = null): void
+    {
+        $query = DB::table('tb_kegiatan_petugas as kp')
+            ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+            ->where('kp.user_id', $pegawaiId)
+            ->where('kp.status', '!=', 'dibatalkan')
+            ->where('k.is_active', 1)
+            ->where('k.status', '!=', 'dibatalkan')
+            ->whereNotNull('k.tanggal_mulai')
+            ->whereNotNull('k.tanggal_selesai')
+            ->whereDate('k.tanggal_mulai', '<=', $selesai)
+            ->whereDate('k.tanggal_selesai', '>=', $mulai);
+
+        if ($kecualiKegiatanId !== null) {
+            $query->where('k.id', '!=', $kecualiKegiatanId);
+        }
+
+        $bentrok = $query->first(['k.ur_giat', 'k.tanggal_mulai', 'k.tanggal_selesai']);
+
+        if ($bentrok !== null) {
+            throw ValidationException::withMessages([
+                'tanggal_mulai' => "Pegawai sudah terjadwal pada kegiatan \"{$bentrok->ur_giat}\" ({$bentrok->tanggal_mulai} s.d. {$bentrok->tanggal_selesai}).",
+            ]);
+        }
     }
 
     private function validasiMasukan(Request $request, int $tahun, ?object $alokasi = null): array

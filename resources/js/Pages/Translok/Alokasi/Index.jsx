@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
-import { Plus, Search, Pencil, Trash2, X, CalendarOff, AlertTriangle, RotateCcw, Columns3 } from 'lucide-react';
+import KalenderTranslok from '@/Components/KalenderTranslok';
+import { Plus, Search, Pencil, Trash2, X, CalendarOff, AlertTriangle, RotateCcw, Columns3, SlidersHorizontal } from 'lucide-react';
 
 const bulanOptions = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -11,7 +12,7 @@ const bulanOptions = [
 const ALL_COLUMNS = [
     { key: 'pegawai', label: 'Pegawai', defaultVisible: true },
     { key: 'kegiatan', label: 'Kegiatan Translok', defaultVisible: true },
-    { key: 'periode', label: 'Periode', defaultVisible: true },
+    { key: 'periode', label: 'Masa Berlaku', defaultVisible: true },
     { key: 'volume', label: 'Volume', defaultVisible: true },
     { key: 'anggaran', label: 'Estimasi Anggaran', defaultVisible: true },
     { key: 'realisasi', label: 'Realisasi', defaultVisible: true },
@@ -26,10 +27,13 @@ export default function Index({
     masters = [],
     pegawai = [],
     tanggalOff = [],
+    liburNasional = [],
+    batasKuotaBulanan = null,
     tahun,
     bulan,
     canManage = false,
     canManageTglOff = false,
+    canManageKuota = false,
 }) {
     const [search, setSearch] = useState('');
     const [filterTim, setFilterTim] = useState('');
@@ -45,6 +49,7 @@ export default function Index({
 
     const [open, setOpen] = useState(false);
     const [openTglOff, setOpenTglOff] = useState(false);
+    const [openKuota, setOpenKuota] = useState(false);
     const [editing, setEditing] = useState(null);
     const [deleting, setDeleting] = useState(null);
     const [deleteProcessing, setDeleteProcessing] = useState(false);
@@ -64,6 +69,14 @@ export default function Index({
         tanggal: '',
         keterangan: '',
     });
+
+    const kuotaForm = useForm({
+        batas_translok_bulanan: batasKuotaBulanan ?? '',
+    });
+
+    useEffect(() => {
+        kuotaForm.setData('batas_translok_bulanan', batasKuotaBulanan ?? '');
+    }, [batasKuotaBulanan]);
 
     useEffect(() => {
         const handleClickOutside = e => {
@@ -144,13 +157,26 @@ export default function Index({
     };
 
     const selectedMaster = masters.find(item => item.id === Number(data.translok_master_id));
+    const selectedPegawai = pegawai.find(item => item.id === Number(data.pegawai_id));
     const current = editing ? alokasi.find(item => item.id === editing) : null;
+
+    const bentrokKegiatan = useMemo(() => {
+        if (!selectedPegawai || !data.tanggal_mulai || !data.tanggal_selesai) return null;
+        const jadwalList = Array.isArray(selectedPegawai.jadwal_kegiatan) ? selectedPegawai.jadwal_kegiatan : [];
+
+        return jadwalList.find(jadwal => {
+            if (!jadwal.tanggal_mulai || !jadwal.tanggal_selesai) return false;
+            return jadwal.tanggal_mulai <= data.tanggal_selesai && jadwal.tanggal_selesai >= data.tanggal_mulai;
+        }) || null;
+    }, [selectedPegawai, data.tanggal_mulai, data.tanggal_selesai]);
+
+    const kuotaAktif = batasKuotaBulanan !== null && Number(batasKuotaBulanan) > 0;
 
     const pegawaiVolume = alokasi
         .filter(item => item.pegawai_id === Number(data.pegawai_id) && item.id !== editing)
         .reduce((sum, item) => sum + Number(item.volume), 0);
 
-    const maxPegawai = Math.max(0, 16 - pegawaiVolume);
+    const maxPegawai = kuotaAktif ? Math.max(0, Number(batasKuotaBulanan) - pegawaiVolume) : Infinity;
     const maxMaster = selectedMaster
         ? Number(selectedMaster.sisa_volume) + Number(current?.volume || 0)
         : 0;
@@ -195,6 +221,7 @@ export default function Index({
 
     const submit = event => {
         event.preventDefault();
+        if (bentrokKegiatan) return;
 
         const options = {
             preserveScroll: true,
@@ -236,6 +263,11 @@ export default function Index({
     const fieldClass = 'w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-600 focus:ring-1 focus:ring-blue-600 disabled:bg-slate-50 disabled:text-slate-500';
     const labelClass = 'mb-1 block text-xs font-semibold text-slate-700';
 
+    const bulanStr = String(bulan).padStart(2, '0');
+    const akhirHariBulan = new Date(Number(tahun), Number(bulan), 0).getDate();
+    const minBulanIni = `${tahun}-${bulanStr}-01`;
+    const maxBulanIni = `${tahun}-${bulanStr}-${String(akhirHariBulan).padStart(2, '0')}`;
+
     return (
         <AuthenticatedLayout>
             <Head title={`Alokasi Translok ${tahun}`} />
@@ -248,6 +280,23 @@ export default function Index({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        {canManageKuota && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    kuotaForm.clearErrors();
+                                    setOpenKuota(true);
+                                }}
+                                className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                            >
+                                <SlidersHorizontal size={14} className="text-blue-600" />
+                                <span>Kuota Pegawai</span>
+                                <span className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${kuotaAktif ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-600'}`}>
+                                    {kuotaAktif ? `Maks ${batasKuotaBulanan}` : 'Bebas'}
+                                </span>
+                            </button>
+                        )}
+
                         <button
                             type="button"
                             onClick={() => {
@@ -550,22 +599,54 @@ export default function Index({
                                 <label className={labelClass}>Pegawai <span className="text-rose-600">*</span></label>
                                 <select required disabled={Boolean(editing)} value={data.pegawai_id} onChange={event => setData('pegawai_id', event.target.value)} className={fieldClass}>
                                     <option value="">Pilih pegawai</option>
-                                    {pegawai.map(item => (
-                                        <option key={item.id} value={item.id}>{item.name} — {item.nip}</option>
-                                    ))}
+                                    {pegawai.map(item => {
+                                        const jumlahJadwal = Array.isArray(item.jadwal_kegiatan) ? item.jadwal_kegiatan.length : 0;
+                                        return (
+                                            <option key={item.id} value={item.id}>
+                                                {item.name} — {item.nip}{jumlahJadwal > 0 ? ` (${jumlahJadwal} jadwal kegiatan)` : ''}
+                                            </option>
+                                        );
+                                    })}
                                 </select>
                                 {errors.pegawai_id && <p className="mt-1 text-xs text-rose-600">{errors.pegawai_id}</p>}
                             </div>
 
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                 <div>
-                                    <label className={labelClass}>Tanggal Mulai <span className="text-rose-600">*</span></label>
-                                    <input type="date" required value={data.tanggal_mulai} onChange={event => setData('tanggal_mulai', event.target.value)} className={fieldClass} />
+                                    <label className={labelClass}>Berlaku Dari <span className="text-rose-600">*</span></label>
+                                    <KalenderTranslok
+                                        tahun={tahun}
+                                        bulan={data.bulan}
+                                        value={data.tanggal_mulai}
+                                        onChange={val => {
+                                            setData('tanggal_mulai', val);
+                                            if (data.tanggal_selesai && data.tanggal_selesai < val) {
+                                                setData('tanggal_selesai', val);
+                                            }
+                                        }}
+                                        minDate={minBulanIni}
+                                        maxDate={maxBulanIni}
+                                        liburNasional={liburNasional}
+                                        tanggalOff={tanggalOff}
+                                        allowSelectHoliday
+                                        placeholder="Pilih tanggal awal"
+                                    />
                                     {errors.tanggal_mulai && <p className="mt-1 text-xs text-rose-600">{errors.tanggal_mulai}</p>}
                                 </div>
                                 <div>
-                                    <label className={labelClass}>Tanggal Selesai <span className="text-rose-600">*</span></label>
-                                    <input type="date" required min={data.tanggal_mulai || undefined} value={data.tanggal_selesai} onChange={event => setData('tanggal_selesai', event.target.value)} className={fieldClass} />
+                                    <label className={labelClass}>Berlaku Sampai <span className="text-rose-600">*</span></label>
+                                    <KalenderTranslok
+                                        tahun={tahun}
+                                        bulan={data.bulan}
+                                        value={data.tanggal_selesai}
+                                        onChange={val => setData('tanggal_selesai', val)}
+                                        minDate={data.tanggal_mulai || minBulanIni}
+                                        maxDate={maxBulanIni}
+                                        liburNasional={liburNasional}
+                                        tanggalOff={tanggalOff}
+                                        allowSelectHoliday
+                                        placeholder="Pilih tanggal akhir"
+                                    />
                                     {errors.tanggal_selesai && <p className="mt-1 text-xs text-rose-600">{errors.tanggal_selesai}</p>}
                                 </div>
                                 <div>
@@ -575,29 +656,46 @@ export default function Index({
                                 </div>
                             </div>
 
+                            {bentrokKegiatan && (
+                                <div className="flex items-start gap-2 rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+                                    <AlertTriangle size={15} className="mt-0.5 shrink-0 text-rose-600" />
+                                    <span>
+                                        Pegawai sudah terjadwal pada kegiatan <strong>{bentrokKegiatan.nama_kegiatan}</strong> ({dateLabel(bentrokKegiatan.tanggal_mulai)} s.d. {dateLabel(bentrokKegiatan.tanggal_selesai)}). Silakan ubah masa berlaku atau pilih pegawai lain.
+                                    </span>
+                                </div>
+                            )}
+
                             <div>
                                 <label className={labelClass}>Catatan Tambahan (Opsional)</label>
                                 <input type="text" value={data.catatan} onChange={event => setData('catatan', event.target.value)} placeholder="Tujuan / Lokasi perjalanan" className={fieldClass} />
                                 {errors.catatan && <p className="mt-1 text-xs text-rose-600">{errors.catatan}</p>}
                             </div>
 
-                            <div className="grid grid-cols-1 gap-3 rounded-md border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-3">
-                                {[
-                                    ['Sisa Volume Master', number(maxMaster)],
-                                    ['Kuota Pegawai (Bulan Ini)', `${number(maxPegawai)} tersisa`],
-                                    ['Estimasi Anggaran', money(Number(data.volume) * Number(selectedMaster?.rate || 0))],
-                                ].map(([label, value]) => (
-                                    <div key={label}>
-                                        <p className="text-[11px] text-slate-500">{label}</p>
-                                        <p className="mt-0.5 text-xs font-bold text-slate-900">{value}</p>
+                            <div className={`grid grid-cols-1 gap-3 rounded-md border border-slate-200 bg-slate-50 p-3.5 ${kuotaAktif ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                                <div>
+                                    <p className="text-[11px] text-slate-500">Sisa Volume Master</p>
+                                    <p className="mt-0.5 text-xs font-bold text-slate-900">{number(maxMaster)}</p>
+                                </div>
+
+                                {kuotaAktif && (
+                                    <div>
+                                        <p className="text-[11px] text-slate-500">Kuota Pegawai (Bulan Ini)</p>
+                                        <p className="mt-0.5 text-xs font-bold text-slate-900">{number(maxPegawai)} tersisa</p>
                                     </div>
-                                ))}
+                                )}
+
+                                <div>
+                                    <p className="text-[11px] text-slate-500">Estimasi Anggaran</p>
+                                    <p className="mt-0.5 text-xs font-bold text-slate-900">{money(Number(data.volume) * Number(selectedMaster?.rate || 0))}</p>
+                                </div>
                             </div>
 
-                            {(Number(data.volume) > maxMaster || Number(data.volume) > maxPegawai) && selectedMaster && (
+                            {(Number(data.volume) > maxMaster || (kuotaAktif && Number(data.volume) > maxPegawai)) && selectedMaster && (
                                 <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
                                     <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-                                    <span>Volume melebihi sisa Master Translok atau kuota maksimal pegawai (16 per bulan).</span>
+                                    <span>
+                                        Volume melebihi sisa Master Translok{kuotaAktif ? ` atau batas kuota pegawai (${batasKuotaBulanan} per bulan)` : ''}.
+                                    </span>
                                 </div>
                             )}
 
@@ -615,8 +713,64 @@ export default function Index({
                                 <button type="button" disabled={processing} onClick={close} className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                                     Batal
                                 </button>
-                                <button type="submit" disabled={processing || !selectedMaster || Number(data.volume) > maxMaster || Number(data.volume) > maxPegawai} className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
+                                <button type="submit" disabled={processing || !selectedMaster || !data.tanggal_mulai || !data.tanggal_selesai || Boolean(bentrokKegiatan) || Number(data.volume) > maxMaster || (kuotaAktif && Number(data.volume) > maxPegawai)} className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
                                     {processing ? 'Menyimpan...' : 'Simpan Alokasi'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {openKuota && canManageKuota && (
+                <div className="fixed inset-0 z-[105] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+                    <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white shadow-xl">
+                        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+                            <div>
+                                <h2 className="text-sm font-semibold text-slate-900">Pengaturan Kuota Translok Pegawai</h2>
+                                <p className="mt-0.5 text-xs text-slate-500">Tahun Anggaran {tahun}</p>
+                            </div>
+                            <button type="button" onClick={() => setOpenKuota(false)} className="rounded p-1.5 text-slate-400 hover:bg-slate-100">
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <form
+                            onSubmit={e => {
+                                e.preventDefault();
+                                kuotaForm.patch(route('translok.pengaturan-kuota.update'), {
+                                    preserveScroll: true,
+                                    onSuccess: () => setOpenKuota(false),
+                                });
+                            }}
+                            className="space-y-4 p-5"
+                        >
+                            <div>
+                                <label className={labelClass}>Batas Maksimal per Pegawai per Bulan</label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    max="31"
+                                    step="1"
+                                    value={kuotaForm.data.batas_translok_bulanan}
+                                    onChange={e => kuotaForm.setData('batas_translok_bulanan', e.target.value)}
+                                    placeholder="Kosongkan atau isi 0 untuk tanpa batas"
+                                    className={fieldClass}
+                                />
+                                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                                    Kosongkan atau isi <strong>0</strong> jika pembatasan kuota per pegawai tidak diberlakukan (bebas sesuai sisa volume master).
+                                </p>
+                                {kuotaForm.errors.batas_translok_bulanan && (
+                                    <p className="mt-1 text-xs text-rose-600">{kuotaForm.errors.batas_translok_bulanan}</p>
+                                )}
+                            </div>
+
+                            <div className="flex justify-end gap-2 border-t border-slate-200 pt-3.5">
+                                <button type="button" onClick={() => setOpenKuota(false)} className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                                    Batal
+                                </button>
+                                <button type="submit" disabled={kuotaForm.processing} className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+                                    {kuotaForm.processing ? 'Menyimpan...' : 'Simpan Pengaturan'}
                                 </button>
                             </div>
                         </form>
@@ -629,8 +783,8 @@ export default function Index({
                     <div className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
                         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
                             <div>
-                                <h2 className="text-sm font-semibold text-slate-900">Daftar Tanggal OFF — {bulanOptions[Number(bulan) - 1]} {tahun}</h2>
-                                <p className="mt-0.5 text-xs text-slate-500">Tanggal yang secara umum tidak dapat digunakan melakukan Perjadin Dalam Kota oleh seluruh pegawai.</p>
+                                <h2 className="text-sm font-semibold text-slate-900">Tanggal OFF Internal — {bulanOptions[Number(bulan) - 1]} {tahun}</h2>
+                                <p className="mt-0.5 text-xs text-slate-500">Hari libur nasional & akhir pekan sudah otomatis merah di kalender. Tambahkan Tanggal OFF hanya untuk hari kerja biasa yang diblokir kebijakan pimpinan.</p>
                             </div>
                             <button type="button" onClick={() => setOpenTglOff(false)} className="rounded p-1.5 text-slate-400 hover:bg-slate-100">
                                 <X size={16} />
@@ -650,21 +804,24 @@ export default function Index({
                                     className="grid grid-cols-1 gap-2.5 rounded-md border border-slate-200 bg-slate-50 p-3 sm:grid-cols-12"
                                 >
                                     <div className="sm:col-span-4">
-                                        <input
-                                            type="date"
-                                            required
-                                            min={`${tahun}-${bulan}-01`}
-                                            max={`${tahun}-${bulan}-31`}
+                                        <KalenderTranslok
+                                            tahun={tahun}
+                                            bulan={bulanStr}
                                             value={tglOffForm.data.tanggal}
-                                            onChange={e => tglOffForm.setData('tanggal', e.target.value)}
-                                            className={fieldClass}
+                                            onChange={val => tglOffForm.setData('tanggal', val)}
+                                            minDate={minBulanIni}
+                                            maxDate={maxBulanIni}
+                                            liburNasional={liburNasional}
+                                            tanggalOff={tanggalOff}
+                                            allowSelectHoliday={false}
+                                            placeholder="Pilih hari kerja..."
                                         />
                                     </div>
                                     <div className="sm:col-span-5">
                                         <input
                                             type="text"
                                             required
-                                            placeholder="Keterangan tanggal OFF"
+                                            placeholder="Keterangan kebijakan (mis. Rapat Pleno)"
                                             value={tglOffForm.data.keterangan}
                                             onChange={e => tglOffForm.setData('keterangan', e.target.value)}
                                             className={fieldClass}
@@ -673,8 +830,8 @@ export default function Index({
                                     <div className="sm:col-span-3">
                                         <button
                                             type="submit"
-                                            disabled={tglOffForm.processing}
-                                            className="h-full w-full rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                                            disabled={tglOffForm.processing || !tglOffForm.data.tanggal}
+                                            className="h-full w-full rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                                         >
                                             + Simpan
                                         </button>
@@ -699,7 +856,7 @@ export default function Index({
                                         {tanggalOff.length === 0 ? (
                                             <tr>
                                                 <td colSpan={canManageTglOff ? 4 : 3} className="px-3.5 py-8 text-center text-xs text-slate-500">
-                                                    Tidak ada Tanggal OFF pada bulan ini.
+                                                    Tidak ada Tanggal OFF kebijakan internal pada bulan ini.
                                                 </td>
                                             </tr>
                                         ) : tanggalOff.map((row, idx) => (

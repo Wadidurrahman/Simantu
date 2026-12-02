@@ -91,6 +91,7 @@ Route::middleware('auth')->group(function () {
 
             Route::post('/tanggal-off', [TranslokAlokasiController::class, 'storeTanggalOff'])->name('translok.tgl-off.store');
             Route::delete('/tanggal-off/{tanggal}', [TranslokAlokasiController::class, 'destroyTanggalOff'])->name('translok.tgl-off.destroy');
+            Route::patch('/pengaturan-kuota', [TranslokAlokasiController::class, 'updateBatasKuota'])->name('translok.pengaturan-kuota.update');
 
             Route::get('/detail', [TranslokDetailController::class, 'index'])->name('translok.detail.index');
             Route::post('/detail/availability', [TranslokDetailController::class, 'availability'])->name('translok.detail.availability');

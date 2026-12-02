@@ -9,6 +9,7 @@ import {
     AlertTriangle,
     RefreshCcw,
     Columns3,
+    Info,
 } from 'lucide-react';
 
 const months = [
@@ -21,7 +22,7 @@ const weekdays = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 const ALL_COLUMNS = [
     { key: 'pegawai', label: 'Pegawai', defaultVisible: true },
     { key: 'kegiatan', label: 'Kegiatan Translok', defaultVisible: true },
-    { key: 'periode', label: 'Periode', defaultVisible: true },
+    { key: 'periode', label: 'Masa Berlaku', defaultVisible: true },
     { key: 'realisasi', label: 'Realisasi', defaultVisible: true },
 ];
 
@@ -33,15 +34,31 @@ const dateText = value => value
     })
     : '-';
 
+const dateIndoFull = value => value
+    ? new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', {
+        weekday: 'long',
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+    })
+    : '-';
+
 const fieldClass = 'w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-600 focus:ring-1 focus:ring-blue-600';
 
-export default function Index({ alokasi = [], tahun, bulan }) {
+export default function Index({
+    alokasi = [],
+    liburNasional = [],
+    tanggalOff = [],
+    tahun,
+    bulan,
+}) {
     const [search, setSearch] = useState('');
     const [jumpNo, setJumpNo] = useState('');
     const [highlightedId, setHighlightedId] = useState(null);
     const [colOpen, setColOpen] = useState(false);
     const toolbarRef = useRef(null);
     const rowRefs = useRef({});
+    const hoverTimerRef = useRef(null);
 
     const [visibleCols, setVisibleCols] = useState(() =>
         Object.fromEntries(ALL_COLUMNS.map(c => [c.key, c.defaultVisible]))
@@ -52,6 +69,8 @@ export default function Index({ alokasi = [], tahun, bulan }) {
     const [loading, setLoading] = useState(false);
     const [loadError, setLoadError] = useState('');
     const [selectedDate, setSelectedDate] = useState('');
+    const [hoveredDate, setHoveredDate] = useState(null);
+    const [holidayPopup, setHolidayPopup] = useState(null);
     const [cancelItem, setCancelItem] = useState(null);
     const [cancelError, setCancelError] = useState('');
     const [cancelBusy, setCancelBusy] = useState(false);
@@ -70,6 +89,12 @@ export default function Index({ alokasi = [], tahun, bulan }) {
         };
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+        };
     }, []);
 
     const items = Array.isArray(alokasi) ? alokasi : [];
@@ -138,6 +163,28 @@ export default function Index({ alokasi = [], tahun, bulan }) {
         [availability]
     );
 
+    const liburMap = useMemo(() => {
+        const map = new Map();
+        liburNasional.forEach(item => {
+            map.set(item.tanggal, {
+                label: 'Libur Nasional',
+                reason: item.keterangan,
+            });
+        });
+        return map;
+    }, [liburNasional]);
+
+    const offMap = useMemo(() => {
+        const map = new Map();
+        tanggalOff.forEach(item => {
+            map.set(item.tanggal, {
+                label: 'Tanggal OFF (Kebijakan Internal)',
+                reason: item.keterangan,
+            });
+        });
+        return map;
+    }, [tanggalOff]);
+
     const firstDay = new Date(Number(tahun), Number(bulan) - 1, 1);
     const offset = (firstDay.getDay() + 6) % 7;
     const countDays = new Date(Number(tahun), Number(bulan), 0).getDate();
@@ -172,6 +219,8 @@ export default function Index({ alokasi = [], tahun, bulan }) {
     const showModal = item => {
         setSelectedId(item.id);
         setSelectedDate('');
+        setHolidayPopup(null);
+        setHoveredDate(null);
         clearErrors();
 
         setData({
@@ -189,10 +238,32 @@ export default function Index({ alokasi = [], tahun, bulan }) {
         setSelectedId(null);
         setAvailability([]);
         setSelectedDate('');
+        setHolidayPopup(null);
+        setHoveredDate(null);
         clearErrors();
     };
 
-    const chooseDate = date => {
+    const handleDayHoverStart = (iso, holidayInfo) => {
+        if (!holidayInfo) return;
+        if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+        setHoveredDate(iso);
+        hoverTimerRef.current = window.setTimeout(() => {
+            setHoveredDate(prev => (prev === iso ? null : prev));
+        }, 2000);
+    };
+
+    const handleDayHoverEnd = iso => {
+        if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+        if (hoveredDate === iso) setHoveredDate(null);
+    };
+
+    const chooseDate = (date, holidayInfo) => {
+        if (holidayInfo) {
+            setHolidayPopup({ iso: date, ...holidayInfo });
+            return;
+        }
+
+        setHolidayPopup(null);
         setSelectedDate(date);
 
         setData({
@@ -494,147 +565,219 @@ export default function Index({ alokasi = [], tahun, bulan }) {
                                     type="button"
                                     onClick={() => refresh(selected.id)}
                                     disabled={loading}
-                                    className="inline-flex items-center gap-1.5 rounded border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                                 >
-                                    <RefreshCcw size={13} />
+                                    <RefreshCcw size={12} className={loading ? 'animate-spin' : ''} />
                                     <span>Muat Ulang</span>
                                 </button>
                             </div>
 
-                            <div className="grid grid-cols-7 gap-1">
-                                {weekdays.map(day => (
-                                    <span
-                                        key={day}
-                                        className="py-1.5 text-center text-[11px] font-semibold text-slate-500"
-                                    >
-                                        {day}
+                            {loadError && (
+                                <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                                    {loadError}
+                                </div>
+                            )}
+
+                            <div className="rounded-lg border border-slate-200 p-3">
+                                <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold uppercase text-slate-500">
+                                    {weekdays.map((dayName, idx) => (
+                                        <div key={dayName} className={idx >= 5 ? 'text-rose-600' : ''}>
+                                            {dayName}
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div className="mt-2 grid grid-cols-7 gap-1.5">
+                                    {days.map((day, idx) => {
+                                        if (!day) {
+                                            return <div key={`empty-${idx}`} className="h-9" />;
+                                        }
+
+                                        const iso = `${tahun}-${String(bulan).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                                        const dateObj = new Date(Number(tahun), Number(bulan) - 1, day);
+                                        const dayOfWeek = dateObj.getDay();
+                                        const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+
+                                        const avail = dateLookup.get(iso);
+                                        const infoLibur = liburMap.get(iso);
+                                        const infoOff = offMap.get(iso);
+
+                                        let holidayInfo = null;
+                                        if (infoLibur) {
+                                            holidayInfo = infoLibur;
+                                        } else if (infoOff) {
+                                            holidayInfo = infoOff;
+                                        } else if (isWeekend) {
+                                            holidayInfo = {
+                                                label: 'Akhir Pekan',
+                                                reason: dayOfWeek === 0 ? 'Hari Minggu' : 'Hari Sabtu',
+                                            };
+                                        }
+
+                                        const isRed = Boolean(holidayInfo);
+                                        const inPeriod = iso >= selected.tanggal_mulai && iso <= selected.tanggal_selesai;
+                                        const isTaken = Boolean(avail?.taken);
+                                        const isSelected = selectedDate === iso;
+                                        const isHovered = hoveredDate === iso && holidayInfo;
+
+                                        const canSelect = !loading && inPeriod && !isRed && !isTaken && remaining > 0;
+
+                                        let btnStyle = 'border-slate-200 bg-white text-slate-800 hover:border-blue-400 hover:bg-blue-50';
+                                        if (isSelected) {
+                                            btnStyle = 'border-blue-600 bg-blue-600 font-bold text-white shadow-sm';
+                                        } else if (isRed) {
+                                            btnStyle = 'border-rose-200 bg-rose-50/70 font-semibold text-rose-600 hover:bg-rose-100';
+                                        } else if (!inPeriod) {
+                                            btnStyle = 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300';
+                                        } else if (isTaken) {
+                                            btnStyle = 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 line-through';
+                                        }
+
+                                        return (
+                                            <div
+                                                key={iso}
+                                                className="relative"
+                                                onMouseEnter={() => handleDayHoverStart(iso, holidayInfo)}
+                                                onMouseLeave={() => handleDayHoverEnd(iso)}
+                                            >
+                                                <button
+                                                    type="button"
+                                                    disabled={!canSelect && !isRed}
+                                                    onClick={() => chooseDate(iso, holidayInfo)}
+                                                    className={`flex h-9 w-full items-center justify-center rounded-md border text-xs transition ${btnStyle}`}
+                                                >
+                                                    {day}
+                                                </button>
+
+                                                {isHovered && (
+                                                    <div className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-1.5 w-44 -translate-x-1/2 rounded-md bg-slate-900 px-2.5 py-1.5 text-[11px] leading-snug text-white shadow-lg">
+                                                        <p className="font-semibold text-rose-300">{holidayInfo.label}</p>
+                                                        <p className="mt-0.5 text-slate-100">{holidayInfo.reason}</p>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                {holidayPopup && (
+                                    <div className="mt-3 rounded-md border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-900">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="flex items-start gap-2">
+                                                <Info size={15} className="mt-0.5 shrink-0 text-rose-600" />
+                                                <div>
+                                                    <p className="font-bold text-rose-800">{holidayPopup.label}</p>
+                                                    <p className="mt-0.5 text-[11px] text-rose-700">{dateIndoFull(holidayPopup.iso)}</p>
+                                                    <p className="mt-1 font-medium text-rose-950">{holidayPopup.reason}</p>
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setHolidayPopup(null)}
+                                                className="rounded p-0.5 text-rose-500 hover:bg-rose-100"
+                                            >
+                                                <X size={13} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <span className="h-2.5 w-2.5 rounded-sm border border-rose-300 bg-rose-100" />
+                                        Libur Nasional / OFF
                                     </span>
-                                ))}
-
-                                {days.map((day, index) => {
-                                    if (!day) {
-                                        return <span key={`blank-${index}`} />;
-                                    }
-
-                                    const date = `${tahun}-${bulan}-${String(day).padStart(2, '0')}`;
-                                    const info = dateLookup.get(date);
-                                    const isWeekend = index % 7 >= 5;
-                                    const isOutOfRange = date < selected.tanggal_mulai || date > selected.tanggal_selesai;
-                                    const isOff = info?.off || false;
-                                    const isTaken = info?.taken || false;
-                                    const enabled = Boolean(info) && !isWeekend && !isOutOfRange && !isOff && !isTaken && remaining > 0;
-
-                                    return (
-                                        <button
-                                            type="button"
-                                            key={date}
-                                            disabled={!enabled || loading}
-                                            onClick={() => chooseDate(date)}
-                                            title={
-                                                isOff
-                                                    ? `Tanggal OFF: ${info.off_reason}`
-                                                    : isTaken
-                                                    ? 'Tanggal sudah dipakai perjalanan dinas'
-                                                    : isOutOfRange
-                                                    ? 'Di luar periode alokasi'
-                                                    : date
-                                            }
-                                            className={`aspect-square rounded-md border text-xs font-semibold transition ${
-                                                selectedDate === date
-                                                    ? 'border-blue-600 bg-blue-600 text-white'
-                                                    : isOff
-                                                    ? 'border-rose-200 bg-rose-50 text-rose-400 line-through'
-                                                    : enabled
-                                                    ? 'border-slate-200 text-slate-800 hover:bg-slate-100'
-                                                    : 'border-slate-100 bg-slate-50 text-slate-300'
-                                            }`}
-                                        >
-                                            {day}
-                                        </button>
-                                    );
-                                })}
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <span className="h-2.5 w-2.5 rounded-sm border border-slate-300 bg-white" />
+                                        Hari Kerja Tersedia
+                                    </span>
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <span className="h-2.5 w-2.5 rounded-sm bg-slate-200" />
+                                        Terpakai / Bentrok
+                                    </span>
+                                </div>
                             </div>
 
-                            {loadError && (
-                                <p className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-                                    {loadError}
-                                </p>
+                            {selectedDate && (
+                                <form onSubmit={book} className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/50 p-3.5">
+                                    <div>
+                                        <p className="text-xs font-semibold text-slate-900">
+                                            Tanggal Dipilih: {dateIndoFull(selectedDate)}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                                            Catatan / Tujuan Perjalanan
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={data.catatan}
+                                            onChange={e => setData('catatan', e.target.value)}
+                                            placeholder="Lokasi atau keterangan kegiatan..."
+                                            className={fieldClass}
+                                        />
+                                        {errors.tanggal && (
+                                            <p className="mt-1 text-xs text-rose-600">{errors.tanggal}</p>
+                                        )}
+                                    </div>
+
+                                    <div className="flex justify-end gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setSelectedDate('')}
+                                            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                        >
+                                            Batal
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            disabled={processing}
+                                            className="rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                                        >
+                                            {processing ? 'Menyimpan...' : 'Simpan Jadwal'}
+                                        </button>
+                                    </div>
+                                </form>
                             )}
 
-                            {Object.keys(errors).length > 0 && (
-                                <p className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-                                    {Object.values(errors).join(' ')}
-                                </p>
-                            )}
+                            <div>
+                                <h4 className="mb-2 text-xs font-semibold text-slate-800">
+                                    Jadwal Tercatat ({selected.details?.length || 0} / {selected.volume})
+                                </h4>
 
-                            <div className="border-t border-slate-200 pt-3.5">
-                                <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                                    Daftar Tanggal Perjalanan Tercatat
-                                </h3>
-
-                                <div className="space-y-1.5">
-                                    {(selected.details || []).length ? (
-                                        selected.details.map(detail => (
-                                            <div
-                                                key={detail.id}
-                                                className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2"
-                                            >
-                                                <div className="text-xs">
-                                                    <span className="font-semibold text-slate-800">
-                                                        {dateText(detail.tanggal)}
-                                                    </span>
+                                {(!selected.details || selected.details.length === 0) ? (
+                                    <p className="rounded-md border border-slate-200 bg-slate-50 p-3 text-center text-xs text-slate-500">
+                                        Belum ada tanggal perjalanan yang dipilih.
+                                    </p>
+                                ) : (
+                                    <div className="divide-y divide-slate-100 rounded-md border border-slate-200">
+                                        {selected.details.map(detail => (
+                                            <div key={detail.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                                                <div>
+                                                    <p className="font-semibold text-slate-800">{dateText(detail.tanggal)}</p>
                                                     {detail.catatan && (
-                                                        <span className="ml-2 text-slate-500">
-                                                            ({detail.catatan})
-                                                        </span>
+                                                        <p className="mt-0.5 text-[11px] text-slate-500">{detail.catatan}</p>
                                                     )}
                                                 </div>
 
                                                 <button
                                                     type="button"
                                                     onClick={() => {
-                                                        setCancelItem(detail);
                                                         setCancelError('');
+                                                        setCancelItem(detail);
                                                     }}
-                                                    className="rounded p-1.5 text-rose-600 hover:bg-rose-50"
-                                                    title="Batalkan Tanggal"
+                                                    className="rounded p-1 text-rose-600 hover:bg-rose-50"
+                                                    title="Batalkan Jadwal"
                                                 >
                                                     <Trash2 size={14} />
                                                 </button>
                                             </div>
-                                        ))
-                                    ) : (
-                                        <p className="text-xs text-slate-400">
-                                            Belum ada tanggal perjalanan yang dipilih pada bulan ini.
-                                        </p>
-                                    )}
-                                </div>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
                         </div>
-
-                        <form
-                            onSubmit={book}
-                            className="flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3"
-                        >
-                            <p className="text-xs text-slate-500">
-                                {selectedDate
-                                    ? `Dipilih: ${dateText(selectedDate)}`
-                                    : 'Belum memilih tanggal'}
-                            </p>
-
-                            <button
-                                type="submit"
-                                disabled={
-                                    !selectedDate ||
-                                    processing ||
-                                    loading ||
-                                    remaining <= 0
-                                }
-                                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-40"
-                            >
-                                {processing ? 'Menyimpan...' : 'Simpan Perjalanan'}
-                            </button>
-                        </form>
                     </div>
                 </div>
             )}
@@ -642,21 +785,18 @@ export default function Index({ alokasi = [], tahun, bulan }) {
             {cancelItem && (
                 <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
                     <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-5 shadow-xl">
-                        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                            <AlertTriangle size={16} className="text-rose-600" />
-                            <span>Batalkan Tanggal Perjalanan?</span>
-                        </h2>
-
-                        <p className="mt-2.5 text-xs leading-relaxed text-slate-600">
-                            Tanggal <strong>{dateText(cancelItem.tanggal)}</strong> akan dihapus dan volume alokasi akan dikembalikan.
+                        <div className="mb-2.5 flex items-center gap-2 text-rose-600">
+                            <AlertTriangle size={18} />
+                            <h2 className="text-sm font-semibold text-slate-900">Batalkan Jadwal?</h2>
+                        </div>
+                        <p className="text-xs leading-relaxed text-slate-600">
+                            Jadwal perjalanan pada <strong>{dateText(cancelItem.tanggal)}</strong> akan dibatalkan dan kuota dikembalikan.
                         </p>
-
                         {cancelError && (
-                            <p className="mt-2.5 rounded-md border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
+                            <p className="mt-3 rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
                                 {cancelError}
                             </p>
                         )}
-
                         <div className="mt-4 flex justify-end gap-2">
                             <button
                                 type="button"
@@ -666,14 +806,13 @@ export default function Index({ alokasi = [], tahun, bulan }) {
                             >
                                 Kembali
                             </button>
-
                             <button
                                 type="button"
                                 disabled={cancelBusy}
                                 onClick={cancel}
                                 className="rounded-md bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
                             >
-                                {cancelBusy ? 'Memproses...' : 'Ya, Batalkan'}
+                                {cancelBusy ? 'Memproses...' : 'Batalkan Jadwal'}
                             </button>
                         </div>
                     </div>
