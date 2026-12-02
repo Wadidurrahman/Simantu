@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
-import { Plus, Search, Pencil, Trash2, X, AlertTriangle, RotateCcw, Columns3 } from 'lucide-react';
+import { Plus, Search, Pencil, Trash2, X, AlertTriangle, RotateCcw, Columns3, ChevronDown, Check } from 'lucide-react';
 
 const ALL_COLUMNS = [
     { key: 'tahun', label: 'Tahun', defaultVisible: true },
@@ -10,7 +10,106 @@ const ALL_COLUMNS = [
     { key: 'ketua_tim', label: 'Ketua Tim', defaultVisible: true },
 ];
 
-export default function Index({ teams = [], pegawai = [], tahun, canManage = false }) {
+function NamaTimCombobox({ value, onChange, options = [], placeholder, fieldClass }) {
+    const [dropdownOpen, setDropdownOpen] = useState(false);
+    const boxRef = useRef(null);
+
+    const filteredOptions = useMemo(() => {
+        const keyword = (value || '').trim().toLowerCase();
+        if (!keyword) return options;
+        return options.filter((item) => item.toLowerCase().includes(keyword));
+    }, [options, value]);
+
+    const exactMatch = useMemo(() => {
+        const keyword = (value || '').trim().toLowerCase();
+        return options.some((item) => item.toLowerCase() === keyword);
+    }, [options, value]);
+
+    useEffect(() => {
+        const handleOutside = (e) => {
+            if (boxRef.current && !boxRef.current.contains(e.target)) {
+                setDropdownOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleOutside);
+        return () => document.removeEventListener('mousedown', handleOutside);
+    }, []);
+
+    return (
+        <div ref={boxRef} className="relative">
+            <div className="relative">
+                <input
+                    type="text"
+                    required
+                    value={value}
+                    onFocus={() => setDropdownOpen(true)}
+                    onChange={(e) => {
+                        onChange(e.target.value);
+                        setDropdownOpen(true);
+                    }}
+                    placeholder={placeholder}
+                    className={`${fieldClass} pr-8`}
+                />
+                <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={() => setDropdownOpen((prev) => !prev)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                >
+                    <ChevronDown size={14} className={`transition-transform duration-150 ${dropdownOpen ? 'rotate-180' : ''}`} />
+                </button>
+            </div>
+
+            {dropdownOpen && (
+                <div className="absolute z-50 mt-1 max-h-48 w-full overflow-y-auto rounded-md border border-slate-200 bg-white py-1 shadow-lg">
+                    {filteredOptions.map((item) => {
+                        const selected = item.toLowerCase() === (value || '').trim().toLowerCase();
+                        return (
+                            <button
+                                key={item}
+                                type="button"
+                                onClick={() => {
+                                    onChange(item);
+                                    setDropdownOpen(false);
+                                }}
+                                className={`flex w-full items-center justify-between px-2.5 py-1.5 text-left text-xs transition ${
+                                    selected
+                                        ? 'bg-blue-50 font-semibold text-blue-700'
+                                        : 'font-medium text-slate-700 hover:bg-slate-50'
+                                }`}
+                            >
+                                <span className="truncate">{item}</span>
+                                {selected && <Check size={13} className="shrink-0 text-blue-600" />}
+                            </button>
+                        );
+                    })}
+
+                    {value.trim() !== '' && !exactMatch && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                onChange(value.trim());
+                                setDropdownOpen(false);
+                            }}
+                            className="flex w-full items-center gap-1.5 border-t border-slate-100 bg-blue-50/50 px-2.5 py-1.5 text-left text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                        >
+                            <Plus size={13} className="shrink-0" />
+                            <span className="truncate">Tambah baru: "{value.trim()}"</span>
+                        </button>
+                    )}
+
+                    {filteredOptions.length === 0 && value.trim() === '' && (
+                        <p className="px-2.5 py-2 text-[11px] text-slate-400">
+                            Belum ada riwayat nama tim. Ketik langsung untuk menambah baru.
+                        </p>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
+
+export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], tahun, canManage = false }) {
     const [search, setSearch] = useState('');
     const [colOpen, setColOpen] = useState(false);
     const toolbarRef = useRef(null);
@@ -323,7 +422,7 @@ export default function Index({ teams = [], pegawai = [], tahun, canManage = fal
 
             {open && canManage && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
-                    <div className="w-full max-w-md overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
+                    <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white shadow-xl">
                         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
                             <div>
                                 <h2 className="text-sm font-semibold text-slate-900">{editing ? 'Edit Master Tim' : 'Tambah Master Tim'}</h2>
@@ -350,13 +449,12 @@ export default function Index({ teams = [], pegawai = [], tahun, canManage = fal
 
                             <div>
                                 <label className={labelClass}>Nama Tim <span className="text-rose-600">*</span></label>
-                                <input
-                                    type="text"
-                                    required
+                                <NamaTimCombobox
                                     value={data.nama_tim}
-                                    onChange={(e) => setData('nama_tim', e.target.value)}
-                                    placeholder="Contoh: Tim Statistik Sosial"
-                                    className={fieldClass}
+                                    onChange={(val) => setData('nama_tim', val)}
+                                    options={daftarNamaTim}
+                                    placeholder="Pilih atau ketik nama tim..."
+                                    fieldClass={fieldClass}
                                 />
                                 {errors.nama_tim && <p className="mt-1 text-xs text-rose-600">{errors.nama_tim}</p>}
                             </div>

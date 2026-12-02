@@ -5,7 +5,10 @@ import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
 import {
     AlertTriangle,
     AppWindow,
+    Building2,
+    Check,
     CheckCircle2,
+    Copy,
     ExternalLink,
     Eye,
     EyeOff,
@@ -14,14 +17,23 @@ import {
     Pencil,
     Plus,
     Search,
+    ShieldCheck,
     Trash2,
     Wrench,
     X,
 } from 'lucide-react';
 
-const CATEGORY_LABELS = {
-    internal: 'Tools Internal',
-    official: 'Official BPS Resmi',
+const CATEGORY_META = {
+    internal: {
+        label: 'Tools Internal',
+        badgeClass: 'bg-sky-50 text-sky-800 ring-1 ring-inset ring-sky-200',
+        Icon: Building2,
+    },
+    official: {
+        label: 'Official BPS Resmi',
+        badgeClass: 'bg-orange-50 text-orange-800 ring-1 ring-inset ring-orange-200',
+        Icon: ShieldCheck,
+    },
 };
 
 const DEFAULT_LOGO = '/logoBPS.webp';
@@ -40,6 +52,11 @@ const resolveLogoSrc = (logo, version) => {
     if (!version) return raw;
     const separator = raw.includes('?') ? '&' : '?';
     return `${raw}${separator}v=${encodeURIComponent(version)}`;
+};
+
+const formatDisplayUrl = (url) => {
+    if (!url) return '';
+    return url.replace(/^https?:\/\//i, '').replace(/\/$/, '');
 };
 
 function LogoAvatar({ src, name, sizeClass = 'h-9 w-9 rounded-lg' }) {
@@ -75,9 +92,11 @@ function LogoAvatar({ src, name, sizeClass = 'h-9 w-9 rounded-lg' }) {
 
 function ActionDropdownMenu({
     menuState,
+    copiedId,
     onClose,
     onToggleActive,
     onToggleMaintenance,
+    onCopyUrl,
     onEdit,
     onDelete,
 }) {
@@ -96,26 +115,25 @@ function ActionDropdownMenu({
             if (e.key === 'Escape') onClose();
         };
 
-        const handleScrollOrResize = () => {
-            onClose();
-        };
+        const handleViewportChange = () => onClose();
 
         document.addEventListener('mousedown', handleOutside);
         window.addEventListener('keydown', handleEsc);
-        window.addEventListener('scroll', handleScrollOrResize, true);
-        window.addEventListener('resize', handleScrollOrResize);
+        window.addEventListener('scroll', handleViewportChange, true);
+        window.addEventListener('resize', handleViewportChange);
 
         return () => {
             document.removeEventListener('mousedown', handleOutside);
             window.removeEventListener('keydown', handleEsc);
-            window.removeEventListener('scroll', handleScrollOrResize, true);
-            window.removeEventListener('resize', handleScrollOrResize);
+            window.removeEventListener('scroll', handleViewportChange, true);
+            window.removeEventListener('resize', handleViewportChange);
         };
     }, [menuState, onClose]);
 
     if (!menuState || typeof document === 'undefined') return null;
 
     const { item, top, left } = menuState;
+    const isCopied = copiedId === item.id;
 
     return createPortal(
         <div
@@ -185,6 +203,26 @@ function ActionDropdownMenu({
                 </div>
 
                 <div className="space-y-0.5 p-1.5">
+                    {item.url && (
+                        <button
+                            type="button"
+                            onClick={() => onCopyUrl(item)}
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                        >
+                            {isCopied ? (
+                                <>
+                                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                    <span className="text-emerald-700">Tautan Tersalin</span>
+                                </>
+                            ) : (
+                                <>
+                                    <Copy className="h-3.5 w-3.5 text-slate-500" />
+                                    <span>Salin Tautan URL</span>
+                                </>
+                            )}
+                        </button>
+                    )}
+
                     <button
                         type="button"
                         onClick={() => {
@@ -218,6 +256,7 @@ function ActionDropdownMenu({
 export default function KelolaAplikasi({ aplikasi = [] }) {
     const [search, setSearch] = useState('');
     const [filterCat, setFilterCat] = useState('all');
+    const [filterStatus, setFilterStatus] = useState('all');
     const [modalOpen, setModalOpen] = useState(false);
     const [editingItem, setEditingItem] = useState(null);
     const [deleteTarget, setDeleteTarget] = useState(null);
@@ -225,6 +264,7 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
     const [previewLogo, setPreviewLogo] = useState(DEFAULT_LOGO);
     const [clientError, setClientError] = useState('');
     const [activeMenu, setActiveMenu] = useState(null);
+    const [copiedId, setCopiedId] = useState(null);
 
     const { data, setData, post, processing, errors, reset, clearErrors } = useForm({
         name: '',
@@ -241,12 +281,25 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
     });
 
     const stats = useMemo(() => {
+        let aktif = 0;
+        let develop = 0;
+        let internal = 0;
+        let official = 0;
+
+        for (const item of aplikasi) {
+            if (item.is_active) aktif += 1;
+            if (item.is_maintenance) develop += 1;
+            if (item.category === 'internal') internal += 1;
+            if (item.category === 'official') official += 1;
+        }
+
         return {
             total: aplikasi.length,
-            aktif: aplikasi.filter((item) => Boolean(item.is_active)).length,
-            develop: aplikasi.filter((item) => Boolean(item.is_maintenance)).length,
-            internal: aplikasi.filter((item) => item.category === 'internal').length,
-            official: aplikasi.filter((item) => item.category === 'official').length,
+            aktif,
+            sembunyi: aplikasi.length - aktif,
+            develop,
+            internal,
+            official,
         };
     }, [aplikasi]);
 
@@ -254,6 +307,9 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
         const kw = search.trim().toLowerCase();
         return aplikasi.filter((item) => {
             if (filterCat !== 'all' && item.category !== filterCat) return false;
+            if (filterStatus === 'aktif' && !item.is_active) return false;
+            if (filterStatus === 'sembunyi' && item.is_active) return false;
+            if (filterStatus === 'develop' && !item.is_maintenance) return false;
             if (!kw) return true;
             return [item.name, item.description, item.url]
                 .filter(Boolean)
@@ -261,7 +317,7 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
                 .toLowerCase()
                 .includes(kw);
         });
-    }, [aplikasi, search, filterCat]);
+    }, [aplikasi, search, filterCat, filterStatus]);
 
     useEffect(() => {
         if (!activeMenu) return;
@@ -274,8 +330,7 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
     }, [aplikasi]);
 
     useEffect(() => {
-        const hasModal = modalOpen || Boolean(deleteTarget);
-        if (!hasModal) return;
+        if (!modalOpen && !deleteTarget) return;
 
         const handleKeyDown = (e) => {
             if (e.key === 'Escape' && !processing && !deleting) {
@@ -301,13 +356,25 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
 
         const rect = e.currentTarget.getBoundingClientRect();
         const menuWidth = 240;
-        const menuHeight = 195;
+        const menuHeight = item.url ? 230 : 195;
         const spaceBelow = window.innerHeight - rect.bottom;
 
         const top = spaceBelow < menuHeight && rect.top > menuHeight ? rect.top - menuHeight - 6 : rect.bottom + 6;
         const left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12));
 
         setActiveMenu({ item, top, left });
+    };
+
+    const handleCopyUrl = async (item) => {
+        if (!item?.url) return;
+        const fullUrl = item.url.startsWith('http') ? item.url : `${window.location.origin}${item.url.startsWith('/') ? '' : '/'}${item.url}`;
+        try {
+            await navigator.clipboard.writeText(fullUrl);
+            setCopiedId(item.id);
+            setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1500);
+        } catch {
+            setCopiedId(null);
+        }
     };
 
     const openCreate = () => {
@@ -359,11 +426,7 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
     const handleFileChange = (e) => {
         const file = e.target.files?.[0] || null;
         setData('logo_file', file);
-        if (file) {
-            setPreviewLogo(URL.createObjectURL(file));
-        } else {
-            setPreviewLogo(resolveLogoSrc(data.logo_url));
-        }
+        setPreviewLogo(file ? URL.createObjectURL(file) : resolveLogoSrc(data.logo_url));
     };
 
     const handleLogoUrlChange = (val) => {
@@ -426,13 +489,68 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
         setDeleting(true);
         router.delete(getZiggyRoute('portal-aplikasi.destroy', deleteTarget.id), {
             preserveScroll: true,
-            onSuccess: () => {
-                setDeleteTarget(null);
-            },
-            onFinish: () => {
-                setDeleting(false);
-            },
+            onSuccess: () => setDeleteTarget(null),
+            onFinish: () => setDeleting(false),
         });
+    };
+
+    const renderCategoryBadge = (category, compact = false) => {
+        const meta = CATEGORY_META[category] || {
+            label: category,
+            badgeClass: 'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200',
+            Icon: Building2,
+        };
+        const Icon = meta.Icon;
+
+        return (
+            <span
+                className={`inline-flex items-center gap-1 rounded-full font-semibold ${meta.badgeClass} ${
+                    compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[11px]'
+                }`}
+            >
+                <Icon className={compact ? 'h-2.5 w-2.5' : 'h-3 w-3'} />
+                <span>{meta.label}</span>
+            </span>
+        );
+    };
+
+    const renderStatusBadges = (item, compact = false) => {
+        const isActive = Boolean(item.is_active);
+        const isDev = Boolean(item.is_maintenance);
+        const sizeCls = compact ? 'px-2 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]';
+
+        return (
+            <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                    className={`inline-flex items-center gap-1 rounded-full font-semibold ${sizeCls} ${
+                        isActive
+                            ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200'
+                            : 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200'
+                    }`}
+                >
+                    <span className={`h-1.5 w-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                    <span>{isActive ? 'Tayang' : 'Sembunyi'}</span>
+                </span>
+
+                {isDev && (
+                    <span
+                        title={
+                            isActive
+                                ? 'Popup pemberitahuan aktif saat diklik'
+                                : 'Mode Develop aktif (akan tampil jika status diubah ke Tayang)'
+                        }
+                        className={`inline-flex items-center gap-1 rounded-full font-semibold ring-1 ring-inset ${sizeCls} ${
+                            isActive
+                                ? 'bg-amber-50 text-amber-800 ring-amber-200'
+                                : 'bg-amber-50/50 text-amber-700/80 ring-amber-200/70'
+                        }`}
+                    >
+                        <Wrench className={compact ? 'h-2.5 w-2.5 text-amber-600' : 'h-3 w-3 text-amber-600'} />
+                        <span>Develop</span>
+                    </span>
+                )}
+            </div>
+        );
     };
 
     const formModalPortal =
@@ -458,7 +576,7 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
                                           {editingItem ? 'Edit Aplikasi Portal' : 'Tambah Aplikasi Portal'}
                                       </h3>
                                       <p className="text-[11px] text-slate-500">
-                                          Isi informasi aplikasi yang akan ditampilkan di landing page.
+                                          Lengkapi seluruh informasi aplikasi untuk ditampilkan di portal.
                                       </p>
                                   </div>
                               </div>
@@ -762,9 +880,11 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
 
             <ActionDropdownMenu
                 menuState={activeMenu}
+                copiedId={copiedId}
                 onClose={() => setActiveMenu(null)}
                 onToggleActive={handleToggleActive}
                 onToggleMaintenance={handleToggleMaintenance}
+                onCopyUrl={handleCopyUrl}
                 onEdit={openEdit}
                 onDelete={(item) => setDeleteTarget(item)}
             />
@@ -773,7 +893,7 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
                 <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-3">
                     <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
                         <div className="flex flex-wrap items-center gap-2">
-                            <div className="relative w-full sm:w-64">
+                            <div className="relative w-full sm:w-60">
                                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                                 <input
                                     type="search"
@@ -792,6 +912,17 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
                                 <option value="all">Semua Kategori ({stats.total})</option>
                                 <option value="internal">Tools Internal ({stats.internal})</option>
                                 <option value="official">Official BPS ({stats.official})</option>
+                            </select>
+
+                            <select
+                                value={filterStatus}
+                                onChange={(e) => setFilterStatus(e.target.value)}
+                                className="h-8 rounded-lg border-slate-300 text-xs font-medium text-slate-700 focus:border-blue-600 focus:ring-blue-600"
+                            >
+                                <option value="all">Semua Status</option>
+                                <option value="aktif">Tayang ({stats.aktif})</option>
+                                <option value="sembunyi">Sembunyi ({stats.sembunyi})</option>
+                                <option value="develop">Masa Develop ({stats.develop})</option>
                             </select>
 
                             <div className="hidden items-center gap-1.5 text-[11px] xl:flex">
@@ -824,7 +955,7 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
                             <tr>
                                 <th className="w-14 px-3.5 py-2.5 text-center">No</th>
                                 <th className="px-3.5 py-2.5">Aplikasi</th>
-                                <th className="w-40 px-3.5 py-2.5">Kategori</th>
+                                <th className="w-44 px-3.5 py-2.5">Kategori</th>
                                 <th className="w-48 px-3.5 py-2.5">Status</th>
                                 <th className="w-16 px-3.5 py-2.5 text-right">Aksi</th>
                             </tr>
@@ -848,75 +979,54 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
                                                 sizeClass="h-9 w-9 rounded-lg text-xs"
                                             />
                                             <div className="min-w-0 flex-1">
-                                                <div className="flex items-center gap-1.5 font-bold text-slate-900">
-                                                    <span className="truncate">{item.name}</span>
+                                                <div className="flex items-center gap-2">
+                                                    <span className="truncate font-bold text-slate-900">{item.name}</span>
                                                     {item.url && (
                                                         <a
                                                             href={item.url}
                                                             target="_blank"
                                                             rel="noopener noreferrer"
-                                                            className="inline-flex shrink-0 items-center gap-0.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 hover:bg-blue-100"
                                                             title={item.url}
+                                                            className="inline-flex max-w-[220px] shrink-0 items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-600 transition hover:bg-blue-50 hover:text-blue-700"
                                                         >
-                                                            <span>Buka</span>
-                                                            <ExternalLink className="h-2.5 w-2.5" />
+                                                            <span className="truncate">{formatDisplayUrl(item.url)}</span>
+                                                            <ExternalLink className="h-2.5 w-2.5 shrink-0" />
                                                         </a>
                                                     )}
                                                 </div>
-                                                <p className="line-clamp-1 max-w-xl text-[11px] text-slate-500">
-                                                    {item.description || 'Belum ada deskripsi singkat.'}
-                                                </p>
+                                                {item.description ? (
+                                                    <p className="line-clamp-1 max-w-xl text-[11px] text-slate-500">
+                                                        {item.description}
+                                                    </p>
+                                                ) : (
+                                                    <p className="text-[11px] italic text-slate-400">
+                                                        Belum ada deskripsi singkat
+                                                    </p>
+                                                )}
                                             </div>
                                         </div>
                                     </td>
                                     <td className="px-3.5 py-2.5 whitespace-nowrap">
-                                        <span
-                                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                                                item.category === 'official'
-                                                    ? 'bg-orange-100 text-orange-800'
-                                                    : 'bg-sky-100 text-sky-800'
-                                            }`}
-                                        >
-                                            {CATEGORY_LABELS[item.category] || item.category}
-                                        </span>
+                                        {renderCategoryBadge(item.category)}
                                     </td>
                                     <td className="px-3.5 py-2.5 whitespace-nowrap">
-                                        <div className="flex items-center gap-1.5">
-                                            <span
-                                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                                    item.is_active
-                                                        ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200'
-                                                        : 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200'
-                                                }`}
-                                            >
-                                                <span
-                                                    className={`h-1.5 w-1.5 rounded-full ${
-                                                        item.is_active ? 'bg-emerald-500' : 'bg-slate-400'
-                                                    }`}
-                                                />
-                                                <span>{item.is_active ? 'Tayang' : 'Sembunyi'}</span>
-                                            </span>
-
-                                            {Boolean(item.is_maintenance) && (
-                                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
-                                                    <Wrench className="h-3 w-3 text-amber-600" />
-                                                    <span>Develop</span>
-                                                </span>
-                                            )}
-                                        </div>
+                                        {renderStatusBadges(item)}
                                     </td>
                                     <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
                                         <button
                                             type="button"
                                             aria-label="Menu Aksi"
                                             onClick={(e) => handleOpenActionMenu(e, item)}
-                                            className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition ${
+                                            className={`relative inline-flex h-7 w-7 items-center justify-center rounded-lg border transition ${
                                                 activeMenu?.item?.id === item.id
                                                     ? 'border-blue-300 bg-blue-50 text-blue-700'
                                                     : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900'
                                             }`}
                                         >
                                             <MoreVertical className="h-3.5 w-3.5" />
+                                            {Boolean(item.is_maintenance) && (
+                                                <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white" />
+                                            )}
                                         </button>
                                     </td>
                                 </tr>
@@ -925,9 +1035,9 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
                             {!filtered.length && (
                                 <tr>
                                     <td colSpan={5} className="px-4 py-12 text-center">
-                                        <p className="text-xs font-semibold text-slate-700">Belum ada data aplikasi portal</p>
+                                        <p className="text-xs font-semibold text-slate-700">Tidak ada aplikasi yang sesuai</p>
                                         <p className="mt-1 text-[11px] text-slate-500">
-                                            Klik tombol "Tambah Aplikasi" untuk mulai menambahkan daftar sistem.
+                                            Ubah kata kunci filter atau klik "Tambah Aplikasi" untuk menambah data baru.
                                         </p>
                                     </td>
                                 </tr>
@@ -953,37 +1063,21 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
                                         </div>
 
                                         <div className="mt-1 flex flex-wrap items-center gap-1">
-                                            <span
-                                                className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                                    item.category === 'official'
-                                                        ? 'bg-orange-100 text-orange-800'
-                                                        : 'bg-sky-100 text-sky-800'
-                                                }`}
-                                            >
-                                                {CATEGORY_LABELS[item.category] || item.category}
-                                            </span>
-
-                                            <span
-                                                className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                                    item.is_active
-                                                        ? 'bg-emerald-50 text-emerald-700'
-                                                        : 'bg-slate-100 text-slate-600'
-                                                }`}
-                                            >
-                                                {item.is_active ? 'Tayang' : 'Sembunyi'}
-                                            </span>
-
-                                            {Boolean(item.is_maintenance) && (
-                                                <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                                                    <Wrench className="h-2.5 w-2.5" />
-                                                    <span>Develop</span>
-                                                </span>
-                                            )}
+                                            {renderCategoryBadge(item.category, true)}
+                                            {renderStatusBadges(item, true)}
                                         </div>
 
-                                        <p className="mt-1 line-clamp-1 text-[11px] text-slate-500">
-                                            {item.description || 'Belum ada deskripsi singkat.'}
-                                        </p>
+                                        {item.url && (
+                                            <p className="mt-1 truncate font-mono text-[10px] text-slate-500">
+                                                {formatDisplayUrl(item.url)}
+                                            </p>
+                                        )}
+
+                                        {item.description ? (
+                                            <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">{item.description}</p>
+                                        ) : (
+                                            <p className="mt-0.5 text-[11px] italic text-slate-400">Belum ada deskripsi singkat</p>
+                                        )}
                                     </div>
                                 </div>
 
@@ -991,16 +1085,19 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
                                     type="button"
                                     aria-label="Menu Aksi"
                                     onClick={(e) => handleOpenActionMenu(e, item)}
-                                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                                    className="relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                                 >
                                     <MoreVertical className="h-3.5 w-3.5" />
+                                    {Boolean(item.is_maintenance) && (
+                                        <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white" />
+                                    )}
                                 </button>
                             </div>
                         ))}
 
                         {!filtered.length && (
                             <div className="px-4 py-10 text-center text-xs text-slate-500">
-                                Belum ada data aplikasi portal.
+                                Tidak ada aplikasi yang sesuai.
                             </div>
                         )}
                     </div>

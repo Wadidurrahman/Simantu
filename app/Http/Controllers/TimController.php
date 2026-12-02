@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Tim;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,8 @@ class TimController extends Controller
         $tahun = $this->tahunAktif($request);
         $pengguna = $request->user();
 
-        $teams = DB::table('tb_tim as t')
+        $teams = Tim::query()
+            ->from('tb_tim as t')
             ->leftJoin('users as u', 'u.id', '=', 't.ketua_id')
             ->where('t.tahun', (string) $tahun)
             ->orderBy('t.id')
@@ -32,6 +34,14 @@ class TimController extends Controller
                 'u.nip as nip_ketua',
             ]);
 
+        $daftarNamaTim = Tim::query()
+            ->whereNotNull('nama_tim')
+            ->where('nama_tim', '!=', '')
+            ->distinct()
+            ->orderBy('nama_tim')
+            ->pluck('nama_tim')
+            ->values();
+
         $pegawai = DB::table('users')
             ->where('status', 'aktif')
             ->where('role', '!=', 'mitra')
@@ -40,6 +50,7 @@ class TimController extends Controller
 
         return Inertia::render('Tim/Index', [
             'teams' => $teams,
+            'daftarNamaTim' => $daftarNamaTim,
             'pegawai' => $pegawai,
             'tahun' => $tahun,
             'canManage' => in_array($pengguna->role, ['super_admin', 'operator'], true),
@@ -50,6 +61,10 @@ class TimController extends Controller
     {
         $this->otorisasiKelola($request);
         $tahun = $this->tahunAktif($request);
+
+        $request->merge([
+            'nama_tim' => trim((string) $request->input('nama_tim', '')),
+        ]);
 
         $data = $request->validate([
             'nama_tim' => [
@@ -63,18 +78,15 @@ class TimController extends Controller
 
         $payload = [
             'tahun' => (string) $tahun,
-            'nama_tim' => trim($data['nama_tim']),
+            'nama_tim' => $data['nama_tim'],
             'ketua_id' => (int) $data['ketua_id'],
         ];
 
-        if (Schema::hasColumn('tb_tim', 'created_at')) {
-            $payload['created_at'] = now();
-        }
-        if (Schema::hasColumn('tb_tim', 'updated_at')) {
-            $payload['updated_at'] = now();
+        if (Schema::hasColumn('tb_tim', 'status')) {
+            $payload['status'] = 'aktif';
         }
 
-        DB::table('tb_tim')->insert($payload);
+        Tim::create($payload);
 
         return back()->with('success', 'Master Tim berhasil ditambahkan.');
     }
@@ -84,33 +96,26 @@ class TimController extends Controller
         $this->otorisasiKelola($request);
         $tahun = $this->tahunAktif($request);
 
-        $tim = DB::table('tb_tim')
-            ->where('id', $id)
-            ->where('tahun', (string) $tahun)
-            ->first();
+        $tim = Tim::tahun($tahun)->findOrFail($id);
 
-        abort_unless($tim, 404);
+        $request->merge([
+            'nama_tim' => trim((string) $request->input('nama_tim', '')),
+        ]);
 
         $data = $request->validate([
             'nama_tim' => [
                 'required',
                 'string',
                 'max:150',
-                Rule::unique('tb_tim', 'nama_tim')->where('tahun', (string) $tahun)->ignore($id),
+                Rule::unique('tb_tim', 'nama_tim')->where('tahun', (string) $tahun)->ignore($tim->id),
             ],
             'ketua_id' => ['required', 'integer', 'exists:users,id'],
         ]);
 
-        $payload = [
-            'nama_tim' => trim($data['nama_tim']),
+        $tim->update([
+            'nama_tim' => $data['nama_tim'],
             'ketua_id' => (int) $data['ketua_id'],
-        ];
-
-        if (Schema::hasColumn('tb_tim', 'updated_at')) {
-            $payload['updated_at'] = now();
-        }
-
-        DB::table('tb_tim')->where('id', $id)->update($payload);
+        ]);
 
         return back()->with('success', 'Master Tim berhasil diperbarui.');
     }
@@ -120,22 +125,21 @@ class TimController extends Controller
         $this->otorisasiKelola($request);
         $tahun = $this->tahunAktif($request);
 
-        $tim = DB::table('tb_tim')
-            ->where('id', $id)
-            ->where('tahun', (string) $tahun)
-            ->first();
-
-        abort_unless($tim, 404);
+        $tim = Tim::tahun($tahun)->findOrFail($id);
 
         $dipakaiTranslok = Schema::hasTable('tb_translok_master') &&
-            DB::table('tb_translok_master')->where('tim_id', $id)->exists();
+            DB::table('tb_translok_master')->where('tim_id', $tim->id)->exists();
 
         $dipakaiKegiatan = Schema::hasTable('tb_kegiatan') &&
-            DB::table('tb_kegiatan')->where('tim_id', $id)->exists();
+            $tim->kegiatan()->exists();
 
-        abort_if($dipakaiTranslok || $dipakaiKegiatan, 422, 'Tim tidak dapat dihapus karena masih digunakan pada data kegiatan atau translok.');
+        abort_if(
+            $dipakaiTranslok || $dipakaiKegiatan,
+            422,
+            'Tim tidak dapat dihapus karena masih digunakan pada data kegiatan atau translok.'
+        );
 
-        DB::table('tb_tim')->where('id', $id)->delete();
+        $tim->delete();
 
         return back()->with('success', 'Master Tim berhasil dihapus.');
     }

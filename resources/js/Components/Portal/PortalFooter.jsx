@@ -1,4 +1,3 @@
-
 export default function PortalFooter({ institution, year, contact = {} }) {
     const contactItems = [
         {
@@ -14,16 +13,16 @@ export default function PortalFooter({ institution, year, contact = {} }) {
     ].filter((item) => item.value);
 
     return (
-        <footer className="border-t border-orange-400/20 bg-[#431407] text-orange-50">
+        <footer className="border-t border-slate-800 bg-[#081529] text-slate-200">
             <section
                 id="contact"
                 aria-labelledby="contact-heading"
-                className="mx-auto grid max-w-7xl gap-8 px-4 py-9 sm:px-6 sm:py-11 lg:grid-cols-[0.85fr_1.4fr] lg:gap-14 lg:px-8"
+                className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 sm:py-14 lg:grid-cols-[0.85fr_1.4fr] lg:gap-14 lg:px-8"
             >
                 <div className="flex flex-col items-start">
-                    <span className="inline-flex items-center gap-2 rounded-full border border-orange-300/20 bg-orange-400/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-orange-300">
+                    <span className="inline-flex items-center gap-2 rounded-full border border-sky-400/25 bg-sky-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-sky-300">
                         <span className="h-1.5 w-1.5 rounded-full bg-orange-400" />
-                        Kontak & Layanan
+                        Kontak &amp; Layanan
                     </span>
 
                     <h2
@@ -33,14 +32,14 @@ export default function PortalFooter({ institution, year, contact = {} }) {
                         Butuh bantuan atau informasi data?
                     </h2>
 
-                    <p className="mt-2 max-w-md text-xs leading-6 text-orange-100/70 sm:text-sm">
+                    <p className="mt-2.5 max-w-md text-xs leading-6 text-slate-400 sm:text-sm">
                         Hubungi {institution} atau kunjungi Pelayanan Statistik
                         Terpadu (PST) pada jam operasional kantor.
                     </p>
 
                     <a
                         href="#portal-hero"
-                        className="mt-5 inline-flex items-center gap-2 rounded-full bg-orange-500 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-orange-950/20 transition-all duration-300 hover:-translate-y-0.5 hover:bg-orange-400 active:scale-95"
+                        className="mt-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-sky-600 hover:border-sky-500 active:scale-95"
                     >
                         Kembali ke atas
                         <span aria-hidden="true">↑</span>
@@ -49,11 +48,11 @@ export default function PortalFooter({ institution, year, contact = {} }) {
 
                 <address className="grid content-start gap-3 not-italic sm:grid-cols-2">
                     {contact.address && (
-                        <div className="rounded-xl border border-orange-200/10 bg-white/[0.045] p-4 transition-colors duration-300 hover:bg-white/[0.075] sm:col-span-2">
-                            <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-orange-300">
+                        <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 transition-colors duration-200 hover:border-sky-400/30 hover:bg-white/[0.06] sm:col-span-2">
+                            <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-sky-300">
                                 Alamat Kantor
                             </h3>
-                            <p className="mt-1.5 text-xs leading-5 text-orange-50/90 sm:text-sm">
+                            <p className="mt-1.5 text-xs leading-5 text-slate-200 sm:text-sm">
                                 {contact.address}
                             </p>
 
@@ -62,7 +61,7 @@ export default function PortalFooter({ institution, year, contact = {} }) {
                                     href={contact.maps_url}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-orange-300 transition-colors hover:text-orange-200"
+                                    className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-orange-400 transition-colors hover:text-orange-300"
                                 >
                                     Buka petunjuk arah
                                     <span aria-hidden="true">↗</span>
@@ -72,11 +71,11 @@ export default function PortalFooter({ institution, year, contact = {} }) {
                     )}
 
                     {contact.hours && (
-                        <div className="rounded-xl border border-orange-200/10 bg-white/[0.045] p-4 transition-colors duration-300 hover:bg-white/[0.075] sm:col-span-2">
-                            <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-orange-300">
+                        <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 transition-colors duration-200 hover:border-sky-400/30 hover:bg-white/[0.06] sm:col-span-2">
+                            <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-sky-300">
                                 Jam Pelayanan
                             </h3>
-                            <p className="mt-1.5 text-xs leading-5 text-orange-50/90 sm:text-sm">
+                            <p className="mt-1.5 text-xs leading-5 text-slate-200 sm:text-sm">
                                 {contact.hours}
                             </p>
                         </div>
@@ -85,21 +84,21 @@ export default function PortalFooter({ institution, year, contact = {} }) {
                     {contactItems.map((item) => (
                         <div
                             key={item.title}
-                            className="min-w-0 rounded-xl border border-orange-200/10 bg-white/[0.045] p-4 transition-colors duration-300 hover:bg-white/[0.075]"
+                            className="min-w-0 rounded-xl border border-white/10 bg-white/[0.03] p-4 transition-colors duration-200 hover:border-sky-400/30 hover:bg-white/[0.06]"
                         >
-                            <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-orange-300">
+                            <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-sky-300">
                                 {item.title}
                             </h3>
 
                             {item.href ? (
                                 <a
                                     href={item.href}
-                                    className="mt-1.5 block break-all text-xs font-medium text-orange-50 transition-colors hover:text-orange-300 sm:text-sm"
+                                    className="mt-1.5 block break-all text-xs font-medium text-white transition-colors hover:text-sky-300 sm:text-sm"
                                 >
                                     {item.value}
                                 </a>
                             ) : (
-                                <p className="mt-1.5 break-words text-xs text-orange-50/90 sm:text-sm">
+                                <p className="mt-1.5 break-words text-xs text-slate-200 sm:text-sm">
                                     {item.value}
                                 </p>
                             )}
@@ -108,13 +107,13 @@ export default function PortalFooter({ institution, year, contact = {} }) {
                 </address>
             </section>
 
-            <div className="border-t border-orange-200/10 bg-black/10 px-4 py-4">
+            <div className="border-t border-white/10 bg-[#050e1c] px-4 py-4">
                 <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-1.5 text-center sm:flex-row sm:text-left">
-                    <p className="text-[10px] text-orange-100/60 sm:text-xs">
+                    <p className="text-[11px] text-slate-400 sm:text-xs">
                         © {year} {institution}. Seluruh hak cipta dilindungi.
                     </p>
-                    <p className="text-[10px] font-medium tracking-wide text-orange-200/50">
-                        PORTAL APLIKASI & LAYANAN
+                    <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+                        PORTAL APLIKASI &amp; LAYANAN
                     </p>
                 </div>
             </div>

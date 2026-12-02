@@ -11,15 +11,15 @@ function DummyBuilding() {
         >
             <defs>
                 <linearGradient id="portal-sky" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#7c2d12" />
-                    <stop offset="100%" stopColor="#ea580c" />
+                    <stop offset="0%" stopColor="#0f172a" />
+                    <stop offset="100%" stopColor="#0369a1" />
                 </linearGradient>
                 <linearGradient id="portal-wall" x2="0" y2="1">
                     <stop offset="0%" stopColor="#e2e8f0" />
                     <stop offset="100%" stopColor="#cbd5e1" />
                 </linearGradient>
                 <pattern id="portal-windows" width="60" height="70" patternUnits="userSpaceOnUse">
-                    <rect x="12" y="10" width="36" height="50" rx="4" fill="#f97316" opacity="0.35" />
+                    <rect x="12" y="10" width="36" height="50" rx="4" fill="#0284c7" opacity="0.35" />
                 </pattern>
             </defs>
             <rect width="1200" height="650" fill="url(#portal-sky)" />
@@ -34,15 +34,15 @@ function DummyBuilding() {
 function DummyEmployees() {
     return (
         <svg viewBox="0 0 1200 390" className="h-full w-full object-cover" aria-hidden="true">
-            <g fill="#9a3412" opacity="0.95">
+            <g fill="#0f172a" opacity="0.9">
                 <circle cx="300" cy="200" r="50" />
                 <path d="M220 380 Q300 270 380 380 Z" />
-                <circle cx="450" cy="180" r="55" fill="#7c2d12" />
-                <path d="M360 380 Q450 240 540 380 Z" fill="#7c2d12" />
-                <circle cx="600" cy="160" r="60" fill="#c2410c" />
-                <path d="M500 380 Q600 220 700 380 Z" fill="#c2410c" />
-                <circle cx="750" cy="180" r="55" fill="#7c2d12" />
-                <path d="M660 380 Q750 240 840 380 Z" fill="#7c2d12" />
+                <circle cx="450" cy="180" r="55" />
+                <path d="M360 380 Q450 240 540 380 Z" />
+                <circle cx="600" cy="160" r="60" />
+                <path d="M500 380 Q600 220 700 380 Z" />
+                <circle cx="750" cy="180" r="55" />
+                <path d="M660 380 Q750 240 840 380 Z" />
                 <circle cx="900" cy="200" r="50" />
                 <path d="M820 380 Q900 270 980 380 Z" />
             </g>
@@ -59,14 +59,14 @@ export default function PortalHero({ portal }) {
 
     const [backgroundFailed, setBackgroundFailed] = useState(false);
     const [foregroundFailed, setForegroundFailed] = useState(false);
-    const [loaded, setLoaded] = useState(false);
 
-    useEffect(() => { setBackgroundFailed(false); }, [heroImage]);
-    useEffect(() => { setForegroundFailed(false); }, [heroForeground]);
     useEffect(() => {
-        const timer = requestAnimationFrame(() => setLoaded(true));
-        return () => cancelAnimationFrame(timer);
-    }, []);
+        setBackgroundFailed(false);
+    }, [heroImage]);
+
+    useEffect(() => {
+        setForegroundFailed(false);
+    }, [heroForeground]);
 
     useEffect(() => {
         const section = sectionRef.current;
@@ -112,12 +112,10 @@ export default function PortalHero({ portal }) {
             const targetScroll = Math.max(0, -rect.top);
             const diff = targetScroll - currentScroll;
 
-            if (Math.abs(diff) > 0.1) {
-                currentScroll += diff * 0.14;
+            if (Math.abs(diff) > 0.2) {
+                currentScroll += diff * 0.16;
                 applyStyles(currentScroll, rect.height);
-                if (isVisible) {
-                    frameId = window.requestAnimationFrame(tick);
-                }
+                if (isVisible) frameId = window.requestAnimationFrame(tick);
             } else {
                 currentScroll = targetScroll;
                 applyStyles(currentScroll, rect.height);
@@ -125,9 +123,7 @@ export default function PortalHero({ portal }) {
         };
 
         const requestTick = () => {
-            if (!frameId) {
-                frameId = window.requestAnimationFrame(tick);
-            }
+            if (!frameId) frameId = window.requestAnimationFrame(tick);
         };
 
         const onScroll = () => {
@@ -166,7 +162,6 @@ export default function PortalHero({ portal }) {
             aria-labelledby="portal-heading"
         >
             <div className="relative flex h-[72svh] min-h-[500px] max-h-[820px] w-full flex-col items-center overflow-hidden sm:h-[80svh] sm:min-h-[600px] lg:h-[88svh] lg:min-h-[700px]">
-
                 <div
                     className="pointer-events-none absolute inset-0 z-[1] h-full w-full will-change-transform"
                     style={{
@@ -179,7 +174,8 @@ export default function PortalHero({ portal }) {
                             alt={hero.alt || 'Gedung BPS Kota Probolinggo'}
                             className="h-full w-full object-cover object-[center_14%] sm:object-[center_18%]"
                             fetchPriority="high"
-                            decoding="async"
+                            loading="eager"
+                            decoding="sync"
                             onError={() => setBackgroundFailed(true)}
                         />
                     ) : (
@@ -197,11 +193,7 @@ export default function PortalHero({ portal }) {
                         opacity: 'var(--title-opacity, 1)',
                     }}
                 >
-                    <div
-                        className={`transition-all duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                            loaded ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0'
-                        }`}
-                    >
+                    <div>
                         <span className="mb-2 inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/95 px-3.5 py-1 text-[10px] font-extrabold uppercase tracking-[0.26em] text-slate-900 shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-md sm:mb-3 sm:px-4 sm:py-1.5 sm:text-xs">
                             <span className="h-2 w-2 rounded-full bg-orange-500 shadow-[0_0_8px_#f97316]" />
                             BADAN PUSAT STATISTIK
@@ -225,11 +217,10 @@ export default function PortalHero({ portal }) {
                         <img
                             src={heroForeground}
                             alt={hero.foreground_alt || 'Pegawai BPS Kota Probolinggo'}
-                            className={`-mb-2 h-auto max-h-[88%] w-[130%] max-w-[850px] object-contain object-bottom transition-all duration-1000 delay-150 ease-[cubic-bezier(0.22,1,0.36,1)] filter drop-shadow-[0_-6px_14px_rgba(0,0,0,0.25)] sm:-mb-3 sm:max-h-[91%] sm:w-[125%] sm:max-w-[1100px] md:max-h-[93%] md:w-[118%] md:max-w-[1350px] lg:max-h-[95%] lg:w-[112%] lg:max-w-[1550px] xl:max-w-[1650px] ${
-                                loaded ? 'translate-y-0 opacity-100' : 'translate-y-6 opacity-0'
-                            }`}
-                            fetchPriority="auto"
-                            decoding="async"
+                            className="-mb-2 h-auto max-h-[88%] w-[130%] max-w-[850px] object-contain object-bottom filter drop-shadow-[0_-6px_14px_rgba(0,0,0,0.25)] sm:-mb-3 sm:max-h-[91%] sm:w-[125%] sm:max-w-[1100px] md:max-h-[93%] md:w-[118%] md:max-w-[1350px] lg:max-h-[95%] lg:w-[112%] lg:max-w-[1550px] xl:max-w-[1650px]"
+                            fetchPriority="high"
+                            loading="eager"
+                            decoding="sync"
                             onError={() => setForegroundFailed(true)}
                         />
                     ) : (
@@ -241,7 +232,7 @@ export default function PortalHero({ portal }) {
             </div>
 
             <div className="relative z-[5] mx-auto -mt-8 max-w-7xl px-4 pb-14 sm:-mt-12 sm:px-6 sm:pb-16 lg:px-8">
-                <div className="flex flex-col justify-between gap-6 rounded-2xl border border-white/10 bg-[#0f172a]/90 p-5 shadow-[0_20px_50px_rgba(0,0,0,0.55)] backdrop-blur-2xl sm:rounded-3xl sm:p-8 lg:flex-row lg:items-center lg:gap-10 lg:p-11">
+                <div className="flex flex-col justify-between gap-6 rounded-2xl border border-white/10 bg-[#0f172a]/90 p-5 shadow-[0_20px_50px_rgba(0,0,0,0.55)] backdrop-blur-xl sm:rounded-3xl sm:p-8 lg:flex-row lg:items-center lg:gap-10 lg:p-11">
                     <div className="max-w-2xl">
                         <span className="mb-2 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-orange-400 sm:text-xs">
                             <span className="h-1.5 w-1.5 rounded-full bg-orange-400 shadow-[0_0_8px_#fb923c]" />
@@ -258,7 +249,7 @@ export default function PortalHero({ portal }) {
                     <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
                         <Link
                             href="/login"
-                            className="inline-flex items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-gradient-to-r from-orange-500 to-amber-500 px-6 py-3.5 text-sm font-bold text-white shadow-[0_10px_25px_rgba(249,115,22,0.35)] transition-all duration-300 hover:-translate-y-0.5 hover:brightness-110 active:scale-95 sm:px-7 sm:py-4"
+                            className="inline-flex items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-gradient-to-r from-orange-500 to-amber-500 px-6 py-3.5 text-sm font-bold text-white shadow-[0_10px_25px_rgba(249,115,22,0.35)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-95 sm:px-7 sm:py-4"
                         >
                             <span>Masuk SIMANTU</span>
                             <svg className="h-4 w-4 sm:h-5 sm:w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -268,7 +259,7 @@ export default function PortalHero({ portal }) {
 
                         <a
                             href="#applications"
-                            className="inline-flex items-center justify-center gap-2.5 whitespace-nowrap rounded-full border border-sky-400/30 bg-sky-500/15 px-6 py-3.5 text-sm font-semibold text-sky-100 backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:bg-sky-500/25 hover:text-white active:scale-95 sm:px-7 sm:py-4"
+                            className="inline-flex items-center justify-center gap-2.5 whitespace-nowrap rounded-full border border-sky-400/30 bg-sky-500/15 px-6 py-3.5 text-sm font-semibold text-sky-100 backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:bg-sky-500/25 hover:text-white active:scale-95 sm:px-7 sm:py-4"
                         >
                             <span>Jelajahi Aplikasi</span>
                             <svg className="h-4 w-4 sm:h-5 sm:w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">

@@ -23,6 +23,7 @@
         "vite": "^7.0.7"
     },
     "dependencies": {
+        "lottie-react": "^3.1.2",
         "lucide-react": "^1.39.0"
     }
 }

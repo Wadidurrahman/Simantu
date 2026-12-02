@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { router } from '@inertiajs/react';
+import lottie from 'lottie-web';
+import loadingBpsAnimation from '@/assets/loading-bps.json';
 
 export const EVENT_TRANSISI_MASUK = 'simantu:transisi-masuk';
 
@@ -9,6 +11,26 @@ export const mulaiTransisiMasuk = (detail) => {
         window.dispatchEvent(new CustomEvent(EVENT_TRANSISI_MASUK, { detail }));
     }
 };
+
+function LottiePlayer({ animationData, className }) {
+    const containerRef = useRef(null);
+
+    useEffect(() => {
+        if (!containerRef.current) return;
+
+        const anim = lottie.loadAnimation({
+            container: containerRef.current,
+            renderer: 'svg',
+            loop: true,
+            autoplay: true,
+            animationData,
+        });
+
+        return () => anim.destroy();
+    }, [animationData]);
+
+    return <div ref={containerRef} className={className} />;
+}
 
 export default function TransisiMasuk() {
     const [tahap, setTahap] = useState('diam');
@@ -114,18 +136,14 @@ export default function TransisiMasuk() {
                 }`}
             >
                 <div className="flex flex-col items-center px-6 text-center">
-                    <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-100 bg-white p-2.5 shadow-sm">
-                        <img src="/logoBPS.webp" alt="Logo BPS" className="h-full w-full object-contain" />
-                    </div>
+                    <LottiePlayer
+                        animationData={loadingBpsAnimation}
+                        className="h-36 w-36 sm:h-44 sm:w-44"
+                    />
 
-                    <h3 className="text-lg font-black tracking-tight text-slate-900">SIMANTU</h3>
+                    <h3 className="-mt-1 text-lg font-black tracking-tight text-slate-900">SIMANTU</h3>
 
-                    <div className="relative mt-5 flex h-10 w-10 items-center justify-center">
-                        <span className="absolute inset-0 rounded-full border-[3px] border-slate-200" />
-                        <span className="absolute inset-0 animate-spin rounded-full border-[3px] border-transparent border-t-blue-600" />
-                    </div>
-
-                    <p className="mt-3.5 text-sm font-medium tracking-tight text-slate-600">
+                    <p className="mt-1.5 text-sm font-medium tracking-tight text-slate-600">
                         Memuat data Tahun Anggaran {tahun}...
                     </p>
                 </div>
