@@ -1,90 +1,66 @@
 import { useState } from 'react';
 
-const formatHost = (url) => {
-    if (!url) return '';
-    return url.replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
-};
-
 export default function ApplicationCard({ application, categoryLabel, onMaintenanceClick }) {
     const [failedLogo, setFailedLogo] = useState(null);
     const isMaintenance = Boolean(application.is_maintenance);
     const isAvailable = Boolean(application.url) && !isMaintenance;
-    const host = formatHost(application.url);
 
     return (
-        <article className="group flex h-full min-w-0 flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-lg hover:shadow-slate-200/60">
+        <article className="group flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-lg hover:shadow-slate-200/60">
             <div>
-                <div className="flex items-center gap-3.5">
+                <div className="relative flex h-28 w-full items-center justify-center border-b border-slate-100 bg-gradient-to-b from-sky-50/75 via-slate-50/50 to-white px-4 pb-3 pt-7">
+                    <span className="absolute left-3 top-2.5 rounded-md bg-white/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 ring-1 ring-inset ring-slate-200/80 transition-colors group-hover:text-sky-800 group-hover:ring-sky-200">
+                        {categoryLabel}
+                    </span>
+
+                    {isMaintenance && (
+                        <span className="absolute right-3 top-2.5 inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-900">
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                            Develop
+                        </span>
+                    )}
+
                     <div
                         aria-hidden="true"
-                        className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50 text-sm font-black text-sky-900 transition-colors group-hover:border-sky-200 group-hover:bg-sky-50/40"
+                        className="flex h-16 w-full max-w-[140px] items-center justify-center text-lg font-black text-[#09182d] transition-transform duration-200 group-hover:scale-110"
                     >
                         {application.logo && failedLogo !== application.logo ? (
                             <img
                                 src={application.logo}
                                 alt=""
-                                width="48"
-                                height="48"
-                                loading="eager"
+                                width="128"
+                                height="64"
+                                loading="lazy"
                                 decoding="async"
                                 onError={() => setFailedLogo(application.logo)}
-                                className="h-full w-full object-contain p-1.5"
+                                className="max-h-full max-w-full object-contain drop-shadow-[0_2px_6px_rgba(15,23,42,0.08)]"
                             />
                         ) : (
-                            application.name.slice(0, 2).toUpperCase()
-                        )}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded-md bg-sky-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-800 ring-1 ring-inset ring-sky-200/80">
-                                {categoryLabel}
+                            <span className="grid h-14 w-14 place-items-center rounded-xl bg-[#09182d] text-base text-white">
+                                {application.name.slice(0, 2).toUpperCase()}
                             </span>
-                            {isMaintenance && (
-                                <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800 ring-1 ring-inset ring-amber-200">
-                                    Pengembangan
-                                </span>
-                            )}
-                        </div>
-                        <h3 className="mt-1 truncate text-base font-extrabold tracking-tight text-slate-900 group-hover:text-sky-900">
-                            {application.name}
-                        </h3>
+                        )}
                     </div>
                 </div>
 
-                <p className="mt-3.5 line-clamp-2 text-sm leading-6 text-slate-600">
-                    {application.description}
-                </p>
-
-                <dl className="mt-4 space-y-1.5 border-t border-slate-100 pt-3.5 text-xs">
-                    {host && (
-                        <div className="flex items-center justify-between gap-2 text-slate-500">
-                            <dt className="shrink-0 font-medium">Alamat</dt>
-                            <dd className="truncate font-mono text-[11px] font-semibold text-slate-700">
-                                {host}
-                            </dd>
-                        </div>
-                    )}
-
-                    <div className="flex items-center justify-between gap-2 text-slate-500">
-                        <dt className="shrink-0 font-medium">Akses</dt>
-                        <dd className="truncate font-semibold text-slate-700">
-                            {application.audience ||
-                                (application.external ? 'Portal Eksternal (Tab Baru)' : 'Sistem Internal')}
-                        </dd>
-                    </div>
-                </dl>
+                <div className="px-4 pt-3.5 text-center">
+                    <h3 className="truncate text-base font-extrabold tracking-tight text-slate-900 transition-colors group-hover:text-sky-900">
+                        {application.name}
+                    </h3>
+                </div>
             </div>
 
-            <div className="mt-5">
+            <div className="p-4 pt-3">
                 {isMaintenance ? (
                     <button
                         type="button"
                         onClick={() => onMaintenanceClick?.(application)}
-                        className="flex h-10 w-full items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 text-xs font-bold text-amber-900 transition-colors hover:bg-amber-100"
+                        className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 text-xs font-bold text-amber-950 transition-colors duration-150 hover:border-amber-500 hover:bg-amber-500 hover:text-white active:scale-[0.98]"
                     >
-                        <span>Lihat Status Pengembangan</span>
-                        <span aria-hidden="true">→</span>
+                        <span className="truncate">Status {application.name}</span>
+                        <svg className="h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+                            <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
                     </button>
                 ) : isAvailable ? (
                     <a
@@ -92,15 +68,21 @@ export default function ApplicationCard({ application, categoryLabel, onMaintena
                         target={application.external ? '_blank' : undefined}
                         rel={application.external ? 'noopener noreferrer' : undefined}
                         aria-label={`Buka ${application.name}`}
-                        className="flex h-10 items-center justify-between rounded-xl bg-slate-900 px-4 text-xs font-bold text-white transition-colors hover:bg-sky-800"
+                        className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-[#09182d] px-3.5 text-xs font-bold text-white transition-colors duration-150 hover:bg-orange-600 active:scale-[0.98]"
                     >
-                        <span>Buka Aplikasi</span>
-                        <span aria-hidden="true" className="transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
-                            {application.external ? '↗' : '→'}
-                        </span>
+                        <span className="truncate">Buka {application.name}</span>
+                        {application.external ? (
+                            <svg className="h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+                                <path d="M7 17L17 7M17 7H8M17 7V16" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                        ) : (
+                            <svg className="h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+                                <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                        )}
                     </a>
                 ) : (
-                    <div className="flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 px-4 text-xs font-semibold text-slate-500">
+                    <div className="inline-flex h-9 w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-slate-400">
                         Segera Hadir
                     </div>
                 )}

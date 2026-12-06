@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Head, router, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
@@ -16,6 +16,7 @@ import {
     MoreVertical,
     Pencil,
     Plus,
+    RotateCcw,
     Search,
     ShieldCheck,
     Trash2,
@@ -48,8 +49,7 @@ const getZiggyRoute = (name, params) => {
 const resolveLogoSrc = (logo, version) => {
     const raw = (logo || '').trim();
     if (!raw) return DEFAULT_LOGO;
-    if (raw.startsWith('blob:') || raw.startsWith('data:')) return raw;
-    if (!version) return raw;
+    if (raw.startsWith('blob:') || raw.startsWith('data:') || !version) return raw;
     const separator = raw.includes('?') ? '&' : '?';
     return `${raw}${separator}v=${encodeURIComponent(version)}`;
 };
@@ -138,6 +138,7 @@ function ActionDropdownMenu({
     return createPortal(
         <div
             ref={menuRef}
+            role="menu"
             style={{ top: `${top}px`, left: `${left}px` }}
             className="fixed z-[9980] w-60 origin-top-right overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-slate-900/5"
         >
@@ -149,6 +150,7 @@ function ActionDropdownMenu({
                 <div className="space-y-0.5 p-1.5">
                     <button
                         type="button"
+                        role="menuitem"
                         onClick={() => onToggleActive(item)}
                         className="flex w-full items-center justify-between gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition hover:bg-slate-50"
                     >
@@ -176,6 +178,7 @@ function ActionDropdownMenu({
 
                     <button
                         type="button"
+                        role="menuitem"
                         onClick={() => onToggleMaintenance(item)}
                         className="flex w-full items-center justify-between gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition hover:bg-slate-50"
                     >
@@ -206,13 +209,14 @@ function ActionDropdownMenu({
                     {item.url && (
                         <button
                             type="button"
+                            role="menuitem"
                             onClick={() => onCopyUrl(item)}
                             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
                         >
                             {isCopied ? (
                                 <>
                                     <Check className="h-3.5 w-3.5 text-emerald-600" />
-                                    <span className="text-emerald-700">Tautan Tersalin</span>
+                                    <span className="font-semibold text-emerald-700">Tautan Tersalin</span>
                                 </>
                             ) : (
                                 <>
@@ -225,6 +229,7 @@ function ActionDropdownMenu({
 
                     <button
                         type="button"
+                        role="menuitem"
                         onClick={() => {
                             onClose();
                             onEdit(item);
@@ -237,6 +242,7 @@ function ActionDropdownMenu({
 
                     <button
                         type="button"
+                        role="menuitem"
                         onClick={() => {
                             onClose();
                             onDelete(item);
@@ -265,6 +271,23 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
     const [clientError, setClientError] = useState('');
     const [activeMenu, setActiveMenu] = useState(null);
     const [copiedId, setCopiedId] = useState(null);
+
+    const blobUrlRef = useRef(null);
+    const copyTimerRef = useRef(null);
+
+    const revokeBlobPreview = useCallback(() => {
+        if (blobUrlRef.current) {
+            URL.revokeObjectURL(blobUrlRef.current);
+            blobUrlRef.current = null;
+        }
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            revokeBlobPreview();
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        };
+    }, [revokeBlobPreview]);
 
     const { data, setData, post, processing, errors, reset, clearErrors } = useForm({
         name: '',
@@ -327,13 +350,14 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
         } else {
             setActiveMenu(null);
         }
-    }, [aplikasi]);
+    }, [aplikasi, activeMenu?.item?.id]);
 
     useEffect(() => {
         if (!modalOpen && !deleteTarget) return;
 
         const handleKeyDown = (e) => {
             if (e.key === 'Escape' && !processing && !deleting) {
+                revokeBlobPreview();
                 setModalOpen(false);
                 setDeleteTarget(null);
             }
@@ -345,7 +369,13 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
             document.body.style.overflow = '';
             window.removeEventListener('keydown', handleKeyDown);
         };
-    }, [modalOpen, deleteTarget, processing, deleting]);
+    }, [modalOpen, deleteTarget, processing, deleting, revokeBlobPreview]);
+
+    const closeFormModal = () => {
+        if (processing) return;
+        revokeBlobPreview();
+        setModalOpen(false);
+    };
 
     const handleOpenActionMenu = (e, item) => {
         e.stopPropagation();
@@ -367,11 +397,17 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
 
     const handleCopyUrl = async (item) => {
         if (!item?.url) return;
-        const fullUrl = item.url.startsWith('http') ? item.url : `${window.location.origin}${item.url.startsWith('/') ? '' : '/'}${item.url}`;
+        const fullUrl = item.url.startsWith('http')
+            ? item.url
+            : `${window.location.origin}${item.url.startsWith('/') ? '' : '/'}${item.url}`;
         try {
             await navigator.clipboard.writeText(fullUrl);
             setCopiedId(item.id);
-            setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1500);
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+            copyTimerRef.current = setTimeout(() => {
+                setCopiedId((prev) => (prev === item.id ? null : prev));
+                setActiveMenu(null);
+            }, 700);
         } catch {
             setCopiedId(null);
         }
@@ -379,6 +415,7 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
 
     const openCreate = () => {
         setActiveMenu(null);
+        revokeBlobPreview();
         setEditingItem(null);
         setClientError('');
         clearErrors();
@@ -402,6 +439,7 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
 
     const openEdit = (item) => {
         setActiveMenu(null);
+        revokeBlobPreview();
         setEditingItem(item);
         setClientError('');
         clearErrors();
@@ -425,8 +463,15 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
 
     const handleFileChange = (e) => {
         const file = e.target.files?.[0] || null;
+        revokeBlobPreview();
         setData('logo_file', file);
-        setPreviewLogo(file ? URL.createObjectURL(file) : resolveLogoSrc(data.logo_url));
+        if (file) {
+            const nextUrl = URL.createObjectURL(file);
+            blobUrlRef.current = nextUrl;
+            setPreviewLogo(nextUrl);
+        } else {
+            setPreviewLogo(resolveLogoSrc(data.logo_url));
+        }
     };
 
     const handleLogoUrlChange = (val) => {
@@ -469,6 +514,7 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
+                revokeBlobPreview();
                 setModalOpen(false);
                 setPreviewLogo(DEFAULT_LOGO);
                 reset();
@@ -493,6 +539,14 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
             onFinish: () => setDeleting(false),
         });
     };
+
+    const resetFilters = () => {
+        setSearch('');
+        setFilterCat('all');
+        setFilterStatus('all');
+    };
+
+    const hasActiveFilter = search.trim() !== '' || filterCat !== 'all' || filterStatus !== 'all';
 
     const renderCategoryBadge = (category, compact = false) => {
         const meta = CATEGORY_META[category] || {
@@ -559,7 +613,7 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
                   <div
                       role="dialog"
                       aria-modal="true"
-                      onClick={() => !processing && setModalOpen(false)}
+                      onClick={closeFormModal}
                       className="fixed inset-0 z-[9990] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
                   >
                       <div
@@ -583,7 +637,7 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
                               <button
                                   type="button"
                                   disabled={processing}
-                                  onClick={() => setModalOpen(false)}
+                                  onClick={closeFormModal}
                                   className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
                               >
                                   <X className="h-4 w-4" />
@@ -688,6 +742,7 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
                                           <button
                                               type="button"
                                               onClick={() => {
+                                                  revokeBlobPreview();
                                                   setData('logo_file', null);
                                                   setData('logo_url', DEFAULT_LOGO);
                                                   setPreviewLogo(DEFAULT_LOGO);
@@ -802,7 +857,7 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
                                   <button
                                       type="button"
                                       disabled={processing}
-                                      onClick={() => setModalOpen(false)}
+                                      onClick={closeFormModal}
                                       className="inline-flex h-9 w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 sm:w-auto"
                                   >
                                       Batal
@@ -925,6 +980,17 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
                                 <option value="develop">Masa Develop ({stats.develop})</option>
                             </select>
 
+                            {hasActiveFilter && (
+                                <button
+                                    type="button"
+                                    onClick={resetFilters}
+                                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                                >
+                                    <RotateCcw className="h-3 w-3" />
+                                    <span>Reset</span>
+                                </button>
+                            )}
+
                             <div className="hidden items-center gap-1.5 text-[11px] xl:flex">
                                 <span className="rounded-md bg-slate-100 px-2 py-1 font-semibold text-slate-700">
                                     Total: {stats.total}
@@ -984,8 +1050,8 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
                                                     {item.url && (
                                                         <a
                                                             href={item.url}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
+                                                            target={item.external ? '_blank' : undefined}
+                                                            rel={item.external ? 'noopener noreferrer' : undefined}
                                                             title={item.url}
                                                             className="inline-flex max-w-[220px] shrink-0 items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-600 transition hover:bg-blue-50 hover:text-blue-700"
                                                         >
@@ -1006,13 +1072,13 @@ export default function KelolaAplikasi({ aplikasi = [] }) {
                                             </div>
                                         </div>
                                     </td>
-                                    <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                    <td className="whitespace-nowrap px-3.5 py-2.5">
                                         {renderCategoryBadge(item.category)}
                                     </td>
-                                    <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                    <td className="whitespace-nowrap px-3.5 py-2.5">
                                         {renderStatusBadges(item)}
                                     </td>
-                                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                                    <td className="whitespace-nowrap px-3.5 py-2.5 text-right">
                                         <button
                                             type="button"
                                             aria-label="Menu Aksi"

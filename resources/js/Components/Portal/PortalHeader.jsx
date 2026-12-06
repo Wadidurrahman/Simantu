@@ -77,8 +77,7 @@ export default function PortalHeader({ portal }) {
             }}
             className="pointer-events-none fixed inset-x-0 top-0 z-50"
         >
-            {/* 1. TOP BAR: Teks Bergerak (Selalu Tampil di Paling Atas) */}
-            <div className="pointer-events-auto relative overflow-hidden border-b border-white/10 bg-[#081529]/90 px-4 py-1.5 text-[11px] text-slate-100 shadow-sm backdrop-blur-md sm:py-2 sm:text-xs">
+            <div className="pointer-events-auto relative overflow-hidden border-b border-white/10 bg-[#081529] px-4 py-1.5 text-[11px] text-slate-100 shadow-sm sm:py-2 sm:text-xs">
                 <div className="flex w-max animate-marquee items-center gap-12 font-medium tracking-wide">
                     <span className="flex items-center gap-2">
                         <span className="h-2 w-2 rounded-full bg-orange-400 shadow-[0_0_8px_#fb923c]" />
@@ -109,16 +108,14 @@ export default function PortalHeader({ portal }) {
                 </div>
             </div>
 
-            {/* 2. MAIN NAVBAR CONTAINER (Overlay di atas hero tanpa ruang ekstra) */}
             <div className="mx-auto max-w-7xl px-3 pt-2 sm:px-6 lg:px-8">
                 <div
                     className={`pointer-events-auto relative flex items-center justify-between transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                         isExpanded
-                            ? 'h-14 rounded-tl-[2rem] rounded-tr-2xl rounded-b-2xl border border-sky-400/25 bg-gradient-to-r from-[#0284c7]/90 via-[#0369a1]/85 to-[#0f172a]/90 px-4 shadow-[0_14px_34px_rgba(2,132,199,0.28)] backdrop-blur-xl sm:h-[68px] sm:px-7'
+                            ? 'h-14 rounded-tl-[2rem] rounded-tr-2xl rounded-b-2xl border border-sky-400/25 bg-gradient-to-r from-[#0284c7]/95 via-[#0369a1]/95 to-[#0f172a]/95 px-4 shadow-[0_14px_34px_rgba(2,132,199,0.28)] backdrop-blur-sm sm:h-[68px] sm:px-7'
                             : 'h-16 border border-transparent bg-transparent px-1'
                     }`}
                 >
-                    {/* LOGO + PUTARAN CAHAYA: Awal di Tengah -> Scroll Geser ke Samping KIRI */}
                     <a
                         href="#portal-hero"
                         onClick={() => setOpen(false)}
@@ -135,7 +132,6 @@ export default function PortalHeader({ portal }) {
                                     : 'h-12 w-12 sm:h-14 sm:w-14 lg:h-16 lg:w-16 shadow-[0_0_30px_rgba(251,146,60,0.35)]'
                             }`}
                         >
-                            {/* Putaran Cahaya Conic Gradient */}
                             <span
                                 aria-hidden="true"
                                 className={`absolute inset-0 rounded-2xl animate-spin-slow transition-opacity duration-500 ${
@@ -146,7 +142,6 @@ export default function PortalHeader({ portal }) {
                                 }}
                             />
 
-                            {/* Pendaran Cahaya Lembut saat Logo di Tengah */}
                             {!isExpanded && (
                                 <span
                                     aria-hidden="true"
@@ -154,7 +149,6 @@ export default function PortalHeader({ portal }) {
                                 />
                             )}
 
-                            {/* Kotak Logo Utama */}
                             <div className="relative z-10 flex h-full w-full items-center justify-center overflow-hidden rounded-[13px] bg-white">
                                 {logoSrc && failedLogo !== logoSrc ? (
                                     <img
@@ -176,7 +170,6 @@ export default function PortalHeader({ portal }) {
                             </div>
                         </div>
 
-                        {/* Teks Instansi di samping kanan logo (Muncul saat di-scroll) */}
                         <div
                             className={`overflow-hidden transition-all duration-500 ${
                                 isExpanded
@@ -193,13 +186,12 @@ export default function PortalHeader({ portal }) {
                         </div>
                     </a>
 
-                    {/* DERETAN MENU HORIZONTAL DI SEBELAH KANAN (Muncul saat di-scroll) */}
                     <nav
                         id="portal-navigation"
                         aria-label="Navigasi utama"
                         className={`ml-auto transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                             open
-                                ? 'visible absolute inset-x-0 top-[calc(100%+0.5rem)] flex flex-col gap-1 rounded-2xl border border-sky-400/25 bg-[#0f172a]/95 p-3 opacity-100 shadow-2xl backdrop-blur-xl lg:static lg:flex-row lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none'
+                                ? 'visible absolute inset-x-0 top-[calc(100%+0.5rem)] flex flex-col gap-1.5 rounded-2xl border border-sky-400/30 bg-[#0f172a] p-3.5 opacity-100 shadow-[0_20px_50px_rgba(0,0,0,0.8)] lg:static lg:flex-row lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none'
                                 : isExpanded
                                 ? 'invisible pointer-events-none opacity-0 lg:visible lg:pointer-events-auto lg:flex lg:translate-x-0 lg:items-center lg:gap-1.5 lg:opacity-100'
                                 : 'invisible pointer-events-none translate-x-4 opacity-0'
@@ -215,10 +207,10 @@ export default function PortalHeader({ portal }) {
                                         setActiveSection(id);
                                         setOpen(false);
                                     }}
-                                    className={`group relative rounded-xl px-3.5 py-2 text-sm font-semibold transition-all duration-200 ${
+                                    className={`group relative rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all duration-200 lg:py-2 ${
                                         active
-                                            ? 'text-white'
-                                            : 'text-sky-100/80 hover:bg-white/10 hover:text-white'
+                                            ? 'bg-white/10 text-white lg:bg-transparent'
+                                            : 'text-slate-200 hover:bg-white/10 hover:text-white'
                                     }`}
                                 >
                                     {label}
@@ -233,25 +225,35 @@ export default function PortalHeader({ portal }) {
 
                         <Link
                             href="/login"
-                            className="mt-2 inline-flex items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-orange-500 to-amber-500 px-4 py-2 text-xs font-bold tracking-wide text-white shadow-md shadow-orange-500/30 transition hover:brightness-110 lg:ml-3 lg:mt-0"
+                            className="mt-1.5 inline-flex items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-orange-500 to-amber-500 px-4 py-2.5 text-xs font-bold tracking-wide text-white shadow-md shadow-orange-500/30 transition hover:brightness-110 lg:ml-3 lg:mt-0 lg:py-2"
                         >
                             <span>SIMANTU</span>
                             <span aria-hidden="true">→</span>
                         </Link>
                     </nav>
+
                     <button
                         ref={buttonRef}
                         type="button"
                         aria-expanded={open}
                         aria-controls="portal-navigation"
+                        aria-label={open ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
                         onClick={() => setOpen(!open)}
-                        className={`ml-auto min-h-9 shrink-0 rounded-xl px-3 text-xs font-bold tracking-wide transition-all lg:hidden ${
+                        className={`ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-all lg:hidden ${
                             isExpanded
-                                ? 'border border-white/20 bg-white/15 text-white hover:bg-white/25'
-                                : 'border border-white/20 bg-slate-950/60 text-white backdrop-blur-md'
+                                ? 'border border-white/25 bg-white/15 text-white hover:bg-white/25 active:scale-95'
+                                : 'border border-white/25 bg-slate-950/65 text-white shadow-md backdrop-blur-sm active:scale-95'
                         }`}
                     >
-                        {open ? 'Tutup' : 'Menu'}
+                        {open ? (
+                            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                                <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                        ) : (
+                            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                                <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                        )}
                     </button>
                 </div>
             </div>

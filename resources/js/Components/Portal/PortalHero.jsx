@@ -161,7 +161,7 @@ export default function PortalHero({ portal }) {
             className="relative w-full overflow-hidden bg-[#08101e] text-white"
             aria-labelledby="portal-heading"
         >
-            <div className="relative flex h-[72svh] min-h-[500px] max-h-[820px] w-full flex-col items-center overflow-hidden sm:h-[80svh] sm:min-h-[600px] lg:h-[88svh] lg:min-h-[700px]">
+            <div className="relative flex h-[62svh] min-h-[410px] max-h-[820px] w-full flex-col items-center overflow-hidden sm:h-[74svh] sm:min-h-[520px] lg:h-[86svh] lg:min-h-[660px]">
                 <div
                     className="pointer-events-none absolute inset-0 z-[1] h-full w-full will-change-transform"
                     style={{
@@ -173,9 +173,9 @@ export default function PortalHero({ portal }) {
                             src={heroImage}
                             alt={hero.alt || 'Gedung BPS Kota Probolinggo'}
                             className="h-full w-full object-cover object-[center_14%] sm:object-[center_18%]"
-                            fetchPriority="high"
+                            fetchpriority="high"
                             loading="eager"
-                            decoding="sync"
+                            decoding="async"
                             onError={() => setBackgroundFailed(true)}
                         />
                     ) : (
@@ -187,7 +187,7 @@ export default function PortalHero({ portal }) {
                 </div>
 
                 <div
-                    className="pointer-events-none relative z-[2] flex w-full max-w-6xl flex-col items-center px-4 pt-[100px] text-center will-change-transform sm:px-6 sm:pt-[112px] lg:pt-[122px]"
+                    className="pointer-events-none relative z-[2] flex w-full max-w-6xl flex-col items-center px-4 pt-[88px] text-center will-change-transform sm:px-6 sm:pt-[104px] lg:pt-[118px]"
                     style={{
                         transform: 'translate3d(0, var(--title-y, 0px), 0)',
                         opacity: 'var(--title-opacity, 1)',
@@ -217,10 +217,10 @@ export default function PortalHero({ portal }) {
                         <img
                             src={heroForeground}
                             alt={hero.foreground_alt || 'Pegawai BPS Kota Probolinggo'}
-                            className="-mb-2 h-auto max-h-[88%] w-[130%] max-w-[850px] object-contain object-bottom filter drop-shadow-[0_-6px_14px_rgba(0,0,0,0.25)] sm:-mb-3 sm:max-h-[91%] sm:w-[125%] sm:max-w-[1100px] md:max-h-[93%] md:w-[118%] md:max-w-[1350px] lg:max-h-[95%] lg:w-[112%] lg:max-w-[1550px] xl:max-w-[1650px]"
-                            fetchPriority="high"
+                            className="-mb-4 h-auto max-h-[88%] w-[130%] max-w-[850px] object-contain object-bottom filter drop-shadow-[0_-6px_14px_rgba(0,0,0,0.25)] sm:-mb-6 sm:max-h-[91%] sm:w-[125%] sm:max-w-[1100px] md:max-h-[93%] md:w-[118%] md:max-w-[1350px] lg:-mb-8 lg:max-h-[95%] lg:w-[112%] lg:max-w-[1550px] xl:max-w-[1650px]"
+                            fetchpriority="high"
                             loading="eager"
-                            decoding="sync"
+                            decoding="async"
                             onError={() => setForegroundFailed(true)}
                         />
                     ) : (
@@ -228,41 +228,41 @@ export default function PortalHero({ portal }) {
                     )}
                 </div>
 
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[4] h-20 bg-gradient-to-t from-[#08101e] via-[#08101e]/70 to-transparent sm:h-28" />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[4] h-16 bg-gradient-to-t from-[#08101e] via-[#08101e]/75 to-transparent sm:h-24" />
             </div>
 
-            <div className="relative z-[5] mx-auto -mt-8 max-w-7xl px-4 pb-14 sm:-mt-12 sm:px-6 sm:pb-16 lg:px-8">
-                <div className="flex flex-col justify-between gap-6 rounded-2xl border border-white/10 bg-[#0f172a]/90 p-5 shadow-[0_20px_50px_rgba(0,0,0,0.55)] backdrop-blur-xl sm:rounded-3xl sm:p-8 lg:flex-row lg:items-center lg:gap-10 lg:p-11">
+            <div className="relative z-[5] mx-auto -mt-8 max-w-7xl px-4 pb-12 sm:-mt-12 sm:px-6 sm:pb-14 lg:-mt-16 lg:px-8">
+                <div className="flex flex-col justify-between gap-5 rounded-2xl border border-white/10 bg-[#0f172a]/95 p-4 shadow-[0_20px_50px_rgba(0,0,0,0.55)] backdrop-blur-md sm:rounded-3xl sm:p-6 lg:flex-row lg:items-center lg:gap-8 lg:px-8 lg:py-6">
                     <div className="max-w-2xl">
-                        <span className="mb-2 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-orange-400 sm:text-xs">
+                        <span className="mb-1.5 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-orange-400 sm:text-xs">
                             <span className="h-1.5 w-1.5 rounded-full bg-orange-400 shadow-[0_0_8px_#fb923c]" />
                             PORTAL APLIKASI &amp; LAYANAN
                         </span>
-                        <h2 className="m-0 mb-2.5 text-[clamp(1.35rem,2.8vw,2.15rem)] font-bold leading-tight text-white">
+                        <h2 className="m-0 mb-1.5 text-[clamp(1.25rem,2.4vw,1.85rem)] font-bold leading-tight text-white">
                             Terhubung lebih mudah, dalam satu tempat.
                         </h2>
-                        <p className="m-0 text-sm leading-relaxed text-slate-300 sm:text-base">
+                        <p className="m-0 text-xs leading-relaxed text-slate-300 sm:text-sm">
                             {portal?.description}
                         </p>
                     </div>
 
-                    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
                         <Link
                             href="/login"
-                            className="inline-flex items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-gradient-to-r from-orange-500 to-amber-500 px-6 py-3.5 text-sm font-bold text-white shadow-[0_10px_25px_rgba(249,115,22,0.35)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-95 sm:px-7 sm:py-4"
+                            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-r from-orange-500 to-amber-500 px-5 py-3 text-sm font-bold text-white shadow-[0_10px_25px_rgba(249,115,22,0.35)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-95 sm:px-6 sm:py-3.5"
                         >
                             <span>Masuk SIMANTU</span>
-                            <svg className="h-4 w-4 sm:h-5 sm:w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                                 <path d="M5 12h14M13 5l7 7-7 7" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                         </Link>
 
                         <a
                             href="#applications"
-                            className="inline-flex items-center justify-center gap-2.5 whitespace-nowrap rounded-full border border-sky-400/30 bg-sky-500/15 px-6 py-3.5 text-sm font-semibold text-sky-100 backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:bg-sky-500/25 hover:text-white active:scale-95 sm:px-7 sm:py-4"
+                            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full border border-sky-400/30 bg-sky-500/15 px-5 py-3 text-sm font-semibold text-sky-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-sky-500/25 hover:text-white active:scale-95 sm:px-6 sm:py-3.5"
                         >
                             <span>Jelajahi Aplikasi</span>
-                            <svg className="h-4 w-4 sm:h-5 sm:w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                                 <path d="M7 17L17 7M17 7H7M17 7V17" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                         </a>

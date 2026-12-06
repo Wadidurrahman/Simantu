@@ -3,18 +3,6 @@ import { Head, router } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
 import { Columns3, Search, X } from 'lucide-react';
 
-export default function RekapMitra({ filters = {}, rekap = [], batasSbm = 3300000 }) {
-    const SBM_LIMIT = Number(batasSbm || 3300000);
-
-const ALL_COLUMNS = [
-    { key: 'id_sobat', label: 'ID SOBAT', defaultVisible: true },
-    { key: 'nama', label: 'Nama Mitra', defaultVisible: true },
-    { key: 'asal_kecamatan', label: 'Asal Kecamatan', defaultVisible: true },
-    { key: 'jml_kegiatan', label: 'Jml Kegiatan', defaultVisible: true },
-    { key: 'total_honor', label: 'Total Honor', defaultVisible: true },
-    { key: 'status_sbm', label: 'Status SBM (Maks 3,3 Jt)', defaultVisible: true },
-];
-
 const formatRupiah = (v) =>
     new Intl.NumberFormat('id-ID', {
         style: 'currency',
@@ -22,7 +10,18 @@ const formatRupiah = (v) =>
         maximumFractionDigits: 0,
     }).format(Number(v || 0));
 
-export default function RekapMitra({ filters = {}, rekap = [] }) {
+export default function RekapMitra({ filters = {}, rekap = [], batasSbm = 3300000 }) {
+    const SBM_LIMIT = Number(batasSbm || 3300000);
+
+    const ALL_COLUMNS = useMemo(() => [
+        { key: 'id_sobat', label: 'ID SOBAT', defaultVisible: true },
+        { key: 'nama', label: 'Nama Mitra', defaultVisible: true },
+        { key: 'asal_kecamatan', label: 'Asal Kecamatan', defaultVisible: true },
+        { key: 'jml_kegiatan', label: 'Jml Kegiatan', defaultVisible: true },
+        { key: 'total_honor', label: 'Total Honor', defaultVisible: true },
+        { key: 'status_sbm', label: `Status SBM (Maks ${formatRupiah(SBM_LIMIT)})`, defaultVisible: true },
+    ], [SBM_LIMIT]);
+
     const [search, setSearch] = useState('');
     const [colOpen, setColOpen] = useState(false);
     const toolbarRef = useRef(null);
@@ -61,7 +60,7 @@ export default function RekapMitra({ filters = {}, rekap = [] }) {
 
     const activeColumns = useMemo(
         () => ALL_COLUMNS.filter((c) => visibleCols[c.key]),
-        [visibleCols]
+        [ALL_COLUMNS, visibleCols]
     );
 
     const isAllSelected = ALL_COLUMNS.every((c) => visibleCols[c.key]);

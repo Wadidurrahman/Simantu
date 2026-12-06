@@ -24,11 +24,11 @@ const navigationItems = [
     {
         name: 'Master Data', icon: Database, roles: ['admin', 'pimpinan', 'ketua_tim'],
         children: [
-            { name: 'Master Pegawai', routeName: 'pegawai.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
             { name: 'Master Tim', routeName: 'tim.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
             { name: 'Master Mitra', routeName: 'mitra.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
-            { name: 'Master Honor Kegiatan', routeName: 'kegiatan.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
+            { name: 'Master Pegawai', routeName: 'pegawai.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
             { name: 'Master Translok', routeName: 'translok.master.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
+            { name: 'Master Honor Kegiatan', routeName: 'kegiatan.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
         ],
     },
     {
@@ -40,9 +40,9 @@ const navigationItems = [
     {
         name: 'Perjalanan Dinas', icon: Map, roles: ['admin', 'pimpinan', 'ketua_tim', 'pegawai'],
         children: [
-            { name: 'Alokasi Translok', routeName: 'translok.alokasi.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
-            { name: 'Jadwal Translok', routeName: 'translok.detail.index', roles: ['admin', 'pimpinan', 'ketua_tim', 'pegawai'] },
             { name: 'View Translok', routeName: 'translok.view.index', roles: ['admin', 'pimpinan', 'ketua_tim', 'pegawai'] },
+            { name: 'Jadwal Translok', routeName: 'translok.detail.index', roles: ['admin', 'pimpinan', 'ketua_tim', 'pegawai'] },
+            { name: 'Alokasi Translok', routeName: 'translok.alokasi.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
         ],
     },
     {
@@ -74,7 +74,7 @@ const navigationItems = [
         ],
     },
     {
-        name: 'Aplikasi Portal',
+        name: 'Pengaturan Portal',
         routeName: 'portal-aplikasi.index',
         icon: Globe,
         roles: ['admin'],
