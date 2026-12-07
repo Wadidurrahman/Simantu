@@ -21,7 +21,15 @@ use App\Http\Controllers\TranslokDetailController;
 use App\Http\Controllers\TranslokMasterController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', [PortalController::class, 'index'])->name('portal');
+Route::get('/', function (\Illuminate\Http\Request $request) {
+    if ($request->getHost() === 'simantu.bps3574.my.id') {
+        return auth()->check()
+            ? redirect()->route('dashboard')
+            : redirect()->route('login');
+    }
+
+    return app(PortalController::class)->index($request);
+})->name('portal');
 
 Route::middleware('auth')->group(function () {
     Route::put('/force-password-update', [ProfileController::class, 'forceUpdatePassword'])->name('password.force.update');
