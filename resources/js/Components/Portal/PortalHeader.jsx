@@ -222,14 +222,6 @@ export default function PortalHeader({ portal }) {
                                 </a>
                             );
                         })}
-
-                        <Link
-                            href="/login"
-                            className="mt-1.5 inline-flex items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-orange-500 to-amber-500 px-4 py-2.5 text-xs font-bold tracking-wide text-white shadow-md shadow-orange-500/30 transition hover:brightness-110 lg:ml-3 lg:mt-0 lg:py-2"
-                        >
-                            <span>SIMANTU</span>
-                            <span aria-hidden="true">→</span>
-                        </Link>
                     </nav>
 
                     <button
