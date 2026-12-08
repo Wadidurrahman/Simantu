@@ -22,6 +22,34 @@ const BULAN_OPTIONS = [
     { value: 12, label: '12 - Desember' },
 ];
 
+const HARI_INDONESIA = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+const SATUAN_TERBILANG = [
+    '', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima',
+    'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh', 'Sebelas',
+];
+
+const getInfoTanggalIndonesia = (dateStr) => {
+    if (!dateStr) return { hari: 'Senin', tanggalindo: '' };
+    const [y, m, d] = dateStr.split('-').map(Number);
+    if (!y || !m || !d) return { hari: 'Senin', tanggalindo: '' };
+    const dt = new Date(y, m - 1, d);
+    const hari = HARI_INDONESIA[dt.getDay()] || 'Senin';
+
+    let tanggalindo = '';
+    if (d < 12) {
+        tanggalindo = SATUAN_TERBILANG[d];
+    } else if (d < 20) {
+        tanggalindo = `${SATUAN_TERBILANG[d - 10]} Belas`;
+    } else {
+        const puluh = Math.floor(d / 10);
+        const sisa = d % 10;
+        tanggalindo = `${SATUAN_TERBILANG[puluh]} Puluh${sisa > 0 ? ` ${SATUAN_TERBILANG[sisa]}` : ''}`;
+    }
+
+    return { hari, tanggalindo };
+};
+
 const ALL_COLUMNS = [
     { key: 'no', label: 'No', defaultVisible: true },
     { key: 'bulan', label: 'Bulan', defaultVisible: true },
@@ -335,28 +363,49 @@ export default function InputKemitraan({
     });
 
     const openBastModal = (row) => {
+        const defaultTglBast = row.tgl_bast || new Date().toISOString().slice(0, 10);
+        const infoTgl = getInfoTanggalIndonesia(defaultTglBast);
+        const timRow = timList.find((t) => Number(t.id) === Number(row.tim_id || filters.tim_id));
+
         setBastTarget(row);
         bastForm.setData({
-            hari: 'Senin',
-            tanggalindo: '',
+            hari: infoTgl.hari,
+            tanggalindo: infoTgl.tanggalindo,
             ur_bulan: namaBulan,
-            tgl_bast: row.tgl_bast || new Date().toISOString().slice(0, 10),
+            tgl_bast: defaultTglBast,
             no_spt: row.no_spt || '',
-            tgl_spt: row.tgl_spt || new Date().toISOString().slice(0, 10),
-            nm_katim: '',
+            tgl_spt: row.tgl_spt || defaultTglBast,
+            nm_katim: row.nama_ketua_tim || timRow?.nama_ketua || '',
             nm_ppk: ppkDefault.nm_ppk || '',
             nip_ppk: ppkDefault.nip_ppk || '',
         });
     };
 
-    const submitBastDownload = (e) => {
-        e.preventDefault();
+    const handleChangeTglBast = (value) => {
+        const infoTgl = getInfoTanggalIndonesia(value);
+        bastForm.setData((prev) => ({
+            ...prev,
+            tgl_bast: value,
+            hari: infoTgl.hari,
+            tanggalindo: infoTgl.tanggalindo,
+        }));
+    };
+
+    const openBastOutput = (format = 'html') => {
         if (!bastTarget) return;
-        const params = new URLSearchParams(
-            Object.entries(bastForm.data).map(([k, v]) => [k, v ?? ''])
-        ).toString();
+        const params = new URLSearchParams({
+            ...Object.fromEntries(Object.entries(bastForm.data).map(([k, v]) => [k, v ?? ''])),
+            jenis: 'bast',
+            mode: 'bulanan',
+            format,
+        }).toString();
         window.open(`${route('bast.cetak', bastTarget.id)}?${params}`, '_blank', 'noopener,noreferrer');
         setBastTarget(null);
+    };
+
+    const submitBastDownload = (e) => {
+        e.preventDefault();
+        openBastOutput('html');
     };
 
     const filteredPetugasOptions = useMemo(() => {
@@ -637,7 +686,7 @@ export default function InputKemitraan({
                                                     type="button"
                                                     onClick={() => openBastModal(row)}
                                                     className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
-                                                    title="Cetak / Unduh BAST"
+                                                    title="Cetak / Unduh BAST Bulanan Petugas"
                                                 >
                                                     <FileCheck2 className="h-3 w-3" />
                                                     <span>{row.no_bast ? 'BAST ✓' : 'BAST'}</span>
@@ -926,8 +975,8 @@ export default function InputKemitraan({
                     <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-5 shadow-xl">
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                             <div>
-                                <h2 className="text-sm font-semibold text-slate-900">Cetak BAST</h2>
-                                <p className="text-xs text-slate-500">{bastTarget.nama_petugas} • {bastTarget.ur_giat}</p>
+                                <h2 className="text-sm font-semibold text-slate-900">Cetak / Unduh BAST Bulanan</h2>
+                                <p className="text-xs text-slate-500">{bastTarget.nama_petugas} • Bulan {namaBulan} {tahun}</p>
                             </div>
                             <button type="button" onClick={() => setBastTarget(null)} className="text-slate-400 hover:text-slate-700">
                                 <X className="h-4 w-4" />
@@ -937,60 +986,72 @@ export default function InputKemitraan({
                         <form onSubmit={submitBastDownload} className="mt-4 space-y-3">
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
-                                    <label className="mb-1 block text-xs font-medium text-slate-700">Nomor SPT</label>
-                                    <input type="text" value={bastForm.data.no_spt} onChange={(e) => bastForm.setData('no_spt', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
+                                    <label className="mb-1 block text-xs font-medium text-slate-700">Nomor SPT (Opsional)</label>
+                                    <input type="text" placeholder="Contoh: 012/35740/SPT/2026" value={bastForm.data.no_spt} onChange={(e) => bastForm.setData('no_spt', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" />
                                 </div>
                                 <div>
                                     <label className="mb-1 block text-xs font-medium text-slate-700">Tanggal SPT</label>
-                                    <input type="date" value={bastForm.data.tgl_spt} onChange={(e) => bastForm.setData('tgl_spt', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
+                                    <input type="date" value={bastForm.data.tgl_spt} onChange={(e) => bastForm.setData('tgl_spt', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" />
                                 </div>
                             </div>
 
                             <div className="grid grid-cols-3 gap-2.5">
                                 <div>
+                                    <label className="mb-1 block text-xs font-medium text-slate-700">Tanggal BAST</label>
+                                    <input type="date" value={bastForm.data.tgl_bast} onChange={(e) => handleChangeTglBast(e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
+                                </div>
+                                <div>
                                     <label className="mb-1 block text-xs font-medium text-slate-700">Hari BAST</label>
-                                    <input type="text" value={bastForm.data.hari} onChange={(e) => bastForm.setData('hari', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
+                                    <input type="text" value={bastForm.data.hari} onChange={(e) => bastForm.setData('hari', e.target.value)} className="w-full rounded-md border-slate-300 bg-slate-50 text-xs" required />
                                 </div>
                                 <div>
                                     <label className="mb-1 block text-xs font-medium text-slate-700">Terbilang Tanggal</label>
-                                    <input type="text" placeholder="Dua Puluh" value={bastForm.data.tanggalindo} onChange={(e) => bastForm.setData('tanggalindo', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
-                                </div>
-                                <div>
-                                    <label className="mb-1 block text-xs font-medium text-slate-700">Tanggal BAST</label>
-                                    <input type="date" value={bastForm.data.tgl_bast} onChange={(e) => bastForm.setData('tgl_bast', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
+                                    <input type="text" value={bastForm.data.tanggalindo} onChange={(e) => bastForm.setData('tanggalindo', e.target.value)} className="w-full rounded-md border-slate-300 bg-slate-50 text-xs" required />
                                 </div>
                             </div>
 
                             <div>
                                 <label className="mb-1 block text-xs font-medium text-slate-700">Nama Ketua Tim</label>
-                                <input type="text" value={bastForm.data.nm_katim} onChange={(e) => bastForm.setData('nm_katim', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
+                                <input type="text" value={bastForm.data.nm_katim} onChange={(e) => bastForm.setData('nm_katim', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" />
                             </div>
 
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
                                     <label className="mb-1 block text-xs font-medium text-slate-700">Nama PPK</label>
-                                    <input type="text" value={bastForm.data.nm_ppk} onChange={(e) => bastForm.setData('nm_ppk', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
+                                    <input type="text" value={bastForm.data.nm_ppk} onChange={(e) => bastForm.setData('nm_ppk', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" />
                                 </div>
                                 <div>
                                     <label className="mb-1 block text-xs font-medium text-slate-700">NIP PPK</label>
-                                    <input type="text" value={bastForm.data.nip_ppk} onChange={(e) => bastForm.setData('nip_ppk', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" required />
+                                    <input type="text" value={bastForm.data.nip_ppk} onChange={(e) => bastForm.setData('nip_ppk', e.target.value)} className="w-full rounded-md border-slate-300 text-xs" />
                                 </div>
                             </div>
 
-                            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
-                                <button type="button" onClick={() => setBastTarget(null)} className="rounded-md border border-slate-300 px-3.5 py-1.5 text-xs font-medium">
+                            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
+                                <button type="button" onClick={() => setBastTarget(null)} className="rounded-md border border-slate-300 px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
                                     Batal
                                 </button>
-                                <button type="submit" className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
-                                    <Download className="h-3.5 w-3.5" />
-                                    <span>Unduh BAST (.docx)</span>
+                                <button
+                                    type="button"
+                                    onClick={() => openBastOutput('docx')}
+                                    className="inline-flex items-center gap-1.5 rounded-md border border-blue-600 bg-white px-3.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50"
+                                >
+                                    <FileText className="h-3.5 w-3.5" />
+                                    <span>Unduh Word (.docx)</span>
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                                >
+                                    <Printer className="h-3.5 w-3.5" />
+                                    <span>Preview / Print / PDF</span>
                                 </button>
                             </div>
                         </form>
                     </div>
                 </div>
             )}
-                    <ConfirmModal
+
+            <ConfirmModal
                 show={Boolean(deleteTarget)}
                 title="Hapus Penugasan Kemitraan"
                 description={deleteTarget ? `Apakah Anda yakin ingin menghapus penugasan ${deleteTarget.nama_petugas}?` : ''}

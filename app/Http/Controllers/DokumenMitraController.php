@@ -57,14 +57,24 @@ class DokumenMitraController extends Controller
 
         DB::transaction(function () use ($data, $tabel) {
             foreach ($data['alokasi_ids'] as $id) {
-                $payload = [
-                    'nomor_kontrak' => $data['nomor_kontrak'] ?? null,
-                    'tanggal_kontrak' => $data['tanggal_kontrak'] ?? null,
-                    'nomor_bast' => $data['nomor_bast'] ?? null,
-                    'tanggal_bast' => $data['tanggal_bast'] ?? null,
-                    'updated_at' => now(),
-                ];
+                $payload = ['updated_at' => now()];
 
+                if (Schema::hasColumn($tabel, 'nomor_kontrak')) {
+                    $payload['nomor_kontrak'] = $data['nomor_kontrak'] ?? null;
+                }
+                if (Schema::hasColumn($tabel, 'tanggal_kontrak')) {
+                    $payload['tanggal_kontrak'] = $data['tanggal_kontrak'] ?? null;
+                }
+                if (Schema::hasColumn($tabel, 'nomor_bast')) {
+                    $payload['nomor_bast'] = $data['nomor_bast'] ?? null;
+                } elseif (Schema::hasColumn($tabel, 'no_bast')) {
+                    $payload['no_bast'] = $data['nomor_bast'] ?? null;
+                }
+                if (Schema::hasColumn($tabel, 'tanggal_bast')) {
+                    $payload['tanggal_bast'] = $data['tanggal_bast'] ?? null;
+                } elseif (Schema::hasColumn($tabel, 'tgl_bast')) {
+                    $payload['tgl_bast'] = $data['tanggal_bast'] ?? null;
+                }
                 if (isset($data['jobdesk_map'][$id]) && Schema::hasColumn($tabel, 'jobdesk')) {
                     $payload['jobdesk'] = $data['jobdesk_map'][$id];
                 }
@@ -86,13 +96,53 @@ class DokumenMitraController extends Controller
         $row = DB::table($tabel)->where('id', $id_a)->first();
         abort_unless($row, 404);
 
+        $tahun = (int) ($row->tahun ?? $this->tahunAktif($request));
+        $bulan = (int) ($row->bulan ?? now('Asia/Jakarta')->month);
+        $petugasKey = !empty($row->mitra_id) ? 'mitra_' . $row->mitra_id : 'user_' . ($row->user_id ?? 0);
+
+        $simpanMetadata = [];
+        if ($request->filled('no_spt') && Schema::hasColumn($tabel, 'no_spt')) {
+            $simpanMetadata['no_spt'] = $request->input('no_spt');
+        }
+        if ($request->filled('tgl_spt') && Schema::hasColumn($tabel, 'tgl_spt')) {
+            $simpanMetadata['tgl_spt'] = $request->input('tgl_spt');
+        }
+        if ($request->filled('tgl_bast')) {
+            if (Schema::hasColumn($tabel, 'tgl_bast')) {
+                $simpanMetadata['tgl_bast'] = $request->input('tgl_bast');
+            }
+            if (Schema::hasColumn($tabel, 'tanggal_bast')) {
+                $simpanMetadata['tanggal_bast'] = $request->input('tgl_bast');
+            }
+        }
+
+        if (!empty($simpanMetadata)) {
+            $simpanMetadata['updated_at'] = now();
+            $queryUpdate = DB::table($tabel)
+                ->where('tahun', $tahun)
+                ->where('bulan', $bulan);
+
+            if (!empty($row->mitra_id)) {
+                $queryUpdate->where('mitra_id', $row->mitra_id);
+            } else {
+                $queryUpdate->where('user_id', $row->user_id);
+            }
+            $queryUpdate->update($simpanMetadata);
+        }
+
         $request->merge([
-            'jenis' => 'bast',
-            'mode' => 'kegiatan',
+            'jenis' => $request->input('jenis', 'bast'),
+            'mode' => $request->input('mode', 'bulanan'),
+            'petugas_key' => $petugasKey,
             'mitra_id' => $row->mitra_id ?? $row->user_id ?? 0,
             'alokasi_id' => $id_a,
-            'bulan' => (int) ($row->bulan ?? now('Asia/Jakarta')->month),
+            'tahun' => $tahun,
+            'bulan' => $bulan,
         ]);
+
+        if ($request->input('format') === 'docx') {
+            return $this->exportWord($request);
+        }
 
         return $this->cetakDokumen($request);
     }
@@ -128,14 +178,23 @@ class DokumenMitraController extends Controller
 
         $template->setValues([
             'nomor_surat' => $nomorSurat,
-            'hari_surat' => $carbonTanggal->translatedFormat('l'),
+            'no_spt' => $dokumen['no_spt'] ?: '..../35740/SPT/....',
+            'tgl_spt' => $dokumen['tgl_spt'] ? Carbon::parse($dokumen['tgl_spt'])->locale('id')->translatedFormat('d F Y') : '-',
+            'hari_surat' => $dokumen['hari'] ?: $carbonTanggal->translatedFormat('l'),
+            'hari' => $dokumen['hari'] ?: $carbonTanggal->translatedFormat('l'),
+            'tanggalindo' => $dokumen['tanggalindo'] ?: $this->terbilangTanggal((int) $carbonTanggal->format('j')),
             'tanggal_surat' => $carbonTanggal->translatedFormat('d F Y'),
-            'bulan_surat' => $carbonTanggal->translatedFormat('F'),
+            'bulan_surat' => $dokumen['ur_bulan'] ?: $carbonTanggal->translatedFormat('F'),
+            'ur_bulan' => $dokumen['ur_bulan'] ?: $carbonTanggal->translatedFormat('F'),
             'tahun_surat' => $carbonTanggal->format('Y'),
+            'nm_katim' => $dokumen['nm_katim'] ?: '-',
             'ppk_nama' => $dokumen['ppk']['nama'],
+            'nm_ppk' => $dokumen['ppk']['nama'],
             'ppk_nip' => $dokumen['ppk']['nip'],
+            'nip_ppk' => $dokumen['ppk']['nip'],
             'ppk_jabatan' => $dokumen['ppk']['jabatan'],
             'mitra_nama' => $dokumen['mitra']['nama'],
+            'nama_mitra' => $dokumen['mitra']['nama'],
             'mitra_nik' => $dokumen['mitra']['nik'],
             'mitra_alamat' => $dokumen['mitra']['alamat'],
             'mitra_rekening' => $dokumen['mitra']['no_rekening'],
@@ -147,11 +206,15 @@ class DokumenMitraController extends Controller
             $rows[] = [
                 'no' => $idx + 1,
                 'nama_kegiatan' => $item['nama_kegiatan'],
+                'ur_giat' => $item['nama_kegiatan'],
                 'jobdesk' => $item['jobdesk'] ?: '-',
                 'volume' => $item['volume'],
+                'vol' => $item['volume'],
                 'satuan' => $item['satuan'],
                 'rate' => number_format($item['rate'], 0, ',', '.'),
+                'hr_satuan' => number_format($item['rate'], 0, ',', '.'),
                 'subtotal' => number_format($item['subtotal'], 0, ',', '.'),
+                'jml_hr' => number_format($item['subtotal'], 0, ',', '.'),
             ];
         }
 
@@ -162,11 +225,15 @@ class DokumenMitraController extends Controller
             $template->setValues([
                 'no' => '1',
                 'nama_kegiatan' => collect($rows)->pluck('nama_kegiatan')->implode(', '),
+                'ur_giat' => collect($rows)->pluck('nama_kegiatan')->implode(', '),
                 'jobdesk' => collect($rows)->pluck('jobdesk')->implode("\n"),
                 'volume' => $pertama['volume'] ?? '',
+                'vol' => $pertama['volume'] ?? '',
                 'satuan' => $pertama['satuan'] ?? '',
                 'rate' => $pertama['rate'] ?? '',
+                'hr_satuan' => $pertama['rate'] ?? '',
                 'subtotal' => number_format($dokumen['total_honor'], 0, ',', '.'),
+                'jml_hr' => number_format($dokumen['total_honor'], 0, ',', '.'),
             ]);
         }
 
@@ -183,14 +250,30 @@ class DokumenMitraController extends Controller
         $data = $request->validate([
             'jenis' => ['required', 'in:kontrak,bast'],
             'mode' => ['required', 'in:kegiatan,bulanan'],
-            'mitra_id' => ['required', 'integer'],
+            'petugas_key' => ['nullable', 'string'],
+            'mitra_id' => ['nullable', 'integer'],
             'alokasi_id' => ['nullable', 'integer'],
+            'tahun' => ['nullable', 'integer'],
             'bulan' => ['required', 'integer', 'between:1,12'],
+            'no_spt' => ['nullable', 'string'],
+            'tgl_spt' => ['nullable', 'string'],
+            'hari' => ['nullable', 'string'],
+            'tanggalindo' => ['nullable', 'string'],
+            'ur_bulan' => ['nullable', 'string'],
+            'tgl_bast' => ['nullable', 'string'],
+            'nm_katim' => ['nullable', 'string'],
+            'nm_ppk' => ['nullable', 'string'],
+            'nip_ppk' => ['nullable', 'string'],
         ]);
 
-        $tahun = $this->tahunAktif($request);
-        $semuaItem = collect($this->ambilDataKemitraan($request, $tahun, (int) $data['bulan']))
-            ->where('mitra_id', (int) $data['mitra_id']);
+        $tahun = !empty($data['tahun']) ? (int) $data['tahun'] : $this->tahunAktif($request);
+        $semuaItem = collect($this->ambilDataKemitraan($request, $tahun, (int) $data['bulan']));
+
+        if (!empty($data['petugas_key'])) {
+            $semuaItem = $semuaItem->where('petugas_key', $data['petugas_key']);
+        } elseif (!empty($data['mitra_id'])) {
+            $semuaItem = $semuaItem->where('mitra_id', (int) $data['mitra_id']);
+        }
 
         if ($data['mode'] === 'kegiatan' && !empty($data['alokasi_id'])) {
             $semuaItem = $semuaItem->where('id', (int) $data['alokasi_id']);
@@ -200,15 +283,28 @@ class DokumenMitraController extends Controller
         abort_if(empty($rincian), 404);
 
         $pertama = $rincian[0];
+        $ppk = $this->ambilDataPpk($tahun);
+
+        if (!empty($data['nm_ppk'])) {
+            $ppk['nama'] = $data['nm_ppk'];
+        }
+        if (!empty($data['nip_ppk'])) {
+            $ppk['nip'] = $data['nip_ppk'];
+        }
+
+        $tanggalSurat = $data['jenis'] === 'kontrak'
+            ? ($pertama['tanggal_kontrak'] ?: now('Asia/Jakarta')->toDateString())
+            : ($data['tgl_bast'] ?: ($pertama['tanggal_bast'] ?: now('Asia/Jakarta')->toDateString()));
 
         return [
             'jenis' => $data['jenis'],
             'mode' => $data['mode'],
             'tahun' => $tahun,
             'bulan' => (int) $data['bulan'],
-            'ppk' => $this->ambilDataPpk($tahun),
+            'ppk' => $ppk,
             'mitra' => [
                 'id' => $pertama['mitra_id'],
+                'petugas_key' => $pertama['petugas_key'],
                 'nama' => $pertama['nama_mitra'],
                 'nik' => $pertama['nik'] ?? '-',
                 'alamat' => $pertama['alamat'] ?? 'Kota Probolinggo',
@@ -216,9 +312,13 @@ class DokumenMitraController extends Controller
             ],
             'nomor_kontrak' => $pertama['nomor_kontrak'],
             'nomor_bast' => $pertama['nomor_bast'],
-            'tanggal_surat' => $data['jenis'] === 'kontrak'
-                ? ($pertama['tanggal_kontrak'] ?: now('Asia/Jakarta')->toDateString())
-                : ($pertama['tanggal_bast'] ?: now('Asia/Jakarta')->toDateString()),
+            'no_spt' => $data['no_spt'] ?? ($pertama['no_spt'] ?? ''),
+            'tgl_spt' => $data['tgl_spt'] ?? ($pertama['tgl_spt'] ?? ''),
+            'hari' => $data['hari'] ?? '',
+            'tanggalindo' => $data['tanggalindo'] ?? '',
+            'ur_bulan' => $data['ur_bulan'] ?? '',
+            'nm_katim' => $data['nm_katim'] ?? ($pertama['nama_ketua_tim'] ?? ''),
+            'tanggal_surat' => $tanggalSurat,
             'rincian' => $rincian,
             'total_honor' => array_sum(array_column($rincian, 'subtotal')),
         ];
@@ -232,15 +332,28 @@ class DokumenMitraController extends Controller
         }
 
         $pengguna = $request->user();
-        $kolomMitra = Schema::hasColumn($tabel, 'mitra_id') ? 'mitra_id' : 'user_id';
-        $kolomKegiatan = Schema::hasColumn($tabel, 'kegiatan_id') ? 'kegiatan_id' : 'honor_master_id';
         $tabelMaster = Schema::hasTable('tb_kegiatan_translok') ? 'tb_kegiatan_translok' : 'tb_honor_master';
+        $tabelMitra = $this->tabelMasterMitra();
 
         $query = DB::table($tabel . ' as a')
-            ->join($tabelMaster . ' as m', 'm.id', '=', 'a.' . $kolomKegiatan)
-            ->join('users as u', 'u.id', '=', 'a.' . $kolomMitra)
+            ->join($tabelMaster . ' as m', 'm.id', '=', 'a.kegiatan_id')
+            ->leftJoin('users as u', 'u.id', '=', 'a.user_id')
             ->leftJoin('tb_tim as t', 't.id', '=', 'm.tim_id')
-            ->where('m.tahun', (string) $tahun);
+            ->leftJoin('users as kt', 'kt.id', '=', 't.ketua_id');
+
+        if ($tabelMitra) {
+            $query->leftJoin($tabelMitra . ' as mt', 'mt.id', '=', 'a.mitra_id');
+        }
+
+        if (Schema::hasColumn($tabel, 'status')) {
+            $query->where('a.status', '!=', 'dibatalkan');
+        }
+
+        if (Schema::hasColumn($tabel, 'tahun')) {
+            $query->where('a.tahun', $tahun);
+        } else {
+            $query->where('m.tahun', (string) $tahun);
+        }
 
         if (Schema::hasColumn($tabel, 'bulan')) {
             $query->where('a.bulan', $bulan);
@@ -252,43 +365,86 @@ class DokumenMitraController extends Controller
             $query->where('t.ketua_id', $pengguna->id);
         }
 
-        $kolomNamaKegiatan = Schema::hasColumn($tabelMaster, 'nama_kegiatan') ? 'nama_kegiatan' : 'uraian';
-        $kolomRate = Schema::hasColumn($tabelMaster, 'rate') ? 'rate' : 'honor';
+        $kolomNamaKegiatan = Schema::hasColumn($tabelMaster, 'ur_giat')
+            ? 'ur_giat'
+            : (Schema::hasColumn($tabelMaster, 'nama_kegiatan') ? 'nama_kegiatan' : 'uraian');
+
+        $kolomRate = Schema::hasColumn($tabel, 'hr_satuan')
+            ? 'a.hr_satuan'
+            : (Schema::hasColumn($tabelMaster, 'hr_satuan') ? 'm.hr_satuan' : 'm.rate');
+
+        $kolomVol = Schema::hasColumn($tabel, 'vol') ? 'a.vol' : 'a.volume';
+
+        $kolomNamaMitra = $tabelMitra && Schema::hasColumn($tabelMitra, 'nama')
+            ? DB::raw("COALESCE(mt.nama, u.name, 'Petugas')")
+            : ($tabelMitra && Schema::hasColumn($tabelMitra, 'nama_mitra')
+                ? DB::raw("COALESCE(mt.nama_mitra, u.name, 'Petugas')")
+                : DB::raw("COALESCE(u.name, 'Petugas')"));
+
+        $kolomNik = ($tabelMitra && Schema::hasColumn($tabelMitra, 'nik'))
+            ? DB::raw("COALESCE(mt.nik, mt.id_sobat, " . (Schema::hasColumn('users', 'nip') ? 'u.nip' : "'-'") . ", '-')")
+            : (($tabelMitra && Schema::hasColumn($tabelMitra, 'id_sobat'))
+                ? DB::raw("COALESCE(mt.id_sobat, " . (Schema::hasColumn('users', 'nip') ? 'u.nip' : "'-'") . ", '-')")
+                : (Schema::hasColumn('users', 'nip') ? DB::raw("COALESCE(u.nip, '-')") : DB::raw("'-'")));
+
+        $kolomAlamat = ($tabelMitra && Schema::hasColumn($tabelMitra, 'alamat'))
+            ? DB::raw("COALESCE(mt.alamat, 'Kota Probolinggo')")
+            : DB::raw("'Kota Probolinggo'");
+
+        $kolomRekening = ($tabelMitra && Schema::hasColumn($tabelMitra, 'no_rekening'))
+            ? DB::raw("COALESCE(mt.no_rekening, '-')")
+            : DB::raw("'-'");
+
+        $kolomNomorBast = Schema::hasColumn($tabel, 'nomor_bast')
+            ? 'a.nomor_bast'
+            : (Schema::hasColumn($tabel, 'no_bast') ? 'a.no_bast' : DB::raw('null'));
+
+        $kolomTanggalBast = Schema::hasColumn($tabel, 'tanggal_bast')
+            ? 'a.tanggal_bast'
+            : (Schema::hasColumn($tabel, 'tgl_bast') ? 'a.tgl_bast' : DB::raw('null'));
 
         return $query
-            ->orderBy('u.name')
+            ->orderBy($kolomNamaMitra)
+            ->orderBy('m.' . $kolomNamaKegiatan)
             ->get([
                 'a.id',
-                "a.{$kolomMitra} as mitra_id",
-                'a.volume',
-                Schema::hasColumn($tabel, 'jobdesk') ? 'a.jobdesk' : DB::raw("'' as jobdesk"),
+                Schema::hasColumn($tabel, 'mitra_id') ? 'a.mitra_id' : DB::raw('null as mitra_id'),
+                Schema::hasColumn($tabel, 'user_id') ? 'a.user_id' : DB::raw('null as user_id'),
+                DB::raw("{$kolomVol} as volume"),
+                Schema::hasColumn($tabel, 'jobdesk') ? 'a.jobdesk' : (Schema::hasColumn($tabel, 'sebagai') ? 'a.sebagai as jobdesk' : DB::raw("'' as jobdesk")),
                 Schema::hasColumn($tabel, 'nomor_kontrak') ? 'a.nomor_kontrak' : DB::raw('null as nomor_kontrak'),
                 Schema::hasColumn($tabel, 'tanggal_kontrak') ? 'a.tanggal_kontrak' : DB::raw('null as tanggal_kontrak'),
-                Schema::hasColumn($tabel, 'nomor_bast') ? 'a.nomor_bast' : DB::raw('null as nomor_bast'),
-                Schema::hasColumn($tabel, 'tanggal_bast') ? 'a.tanggal_bast' : DB::raw('null as tanggal_bast'),
-                'u.name as nama_mitra',
-                Schema::hasColumn('users', 'nik') ? 'u.nik' : DB::raw("'-' as nik"),
-                Schema::hasColumn('users', 'alamat') ? 'u.alamat' : DB::raw("'Kota Probolinggo' as alamat"),
-                Schema::hasColumn('users', 'no_rekening') ? 'u.no_rekening' : DB::raw("'-' as no_rekening"),
+                DB::raw("{$kolomNomorBast} as nomor_bast"),
+                DB::raw("{$kolomTanggalBast} as tanggal_bast"),
+                Schema::hasColumn($tabel, 'no_spt') ? 'a.no_spt' : DB::raw('null as no_spt'),
+                Schema::hasColumn($tabel, 'tgl_spt') ? 'a.tgl_spt' : DB::raw('null as tgl_spt'),
+                DB::raw("{$kolomNamaMitra} as nama_mitra"),
+                DB::raw("{$kolomNik} as nik"),
+                DB::raw("{$kolomAlamat} as alamat"),
+                DB::raw("{$kolomRekening} as no_rekening"),
                 "m.{$kolomNamaKegiatan} as nama_kegiatan",
-                Schema::hasColumn($tabelMaster, 'satuan') ? 'm.satuan' : DB::raw("'Dokumen' as satuan"),
-                "m.{$kolomRate} as rate",
+                Schema::hasColumn($tabel, 'satuan') ? 'a.satuan' : (Schema::hasColumn($tabelMaster, 'satuan') ? 'm.satuan' : DB::raw("'Dokumen' as satuan")),
+                DB::raw("{$kolomRate} as rate"),
                 't.nama_tim',
+                'kt.name as nama_ketua_tim',
             ])
             ->map(function ($r) {
                 $subtotal = (float) $r->volume * (float) $r->rate;
+                $petugasKey = !empty($r->mitra_id) ? 'mitra_' . $r->mitra_id : 'user_' . ($r->user_id ?? 0);
 
                 return [
                     'id' => $r->id,
-                    'mitra_id' => $r->mitra_id,
+                    'petugas_key' => $petugasKey,
+                    'mitra_id' => $r->mitra_id ?: $r->user_id,
                     'nama_mitra' => $r->nama_mitra,
                     'nik' => $r->nik,
                     'alamat' => $r->alamat,
                     'no_rekening' => $r->no_rekening,
                     'nama_tim' => $r->nama_tim ?? '-',
+                    'nama_ketua_tim' => $r->nama_ketua_tim ?? '',
                     'nama_kegiatan' => $r->nama_kegiatan,
                     'jobdesk' => $r->jobdesk ?? '',
-                    'volume' => (int) $r->volume,
+                    'volume' => (float) $r->volume,
                     'satuan' => $r->satuan ?? 'Dokumen',
                     'rate' => (float) $r->rate,
                     'subtotal' => $subtotal,
@@ -296,6 +452,8 @@ class DokumenMitraController extends Controller
                     'tanggal_kontrak' => $r->tanggal_kontrak,
                     'nomor_bast' => $r->nomor_bast,
                     'tanggal_bast' => $r->tanggal_bast,
+                    'no_spt' => $r->no_spt,
+                    'tgl_spt' => $r->tgl_spt,
                 ];
             })
             ->all();
@@ -303,12 +461,41 @@ class DokumenMitraController extends Controller
 
     private function tabelKemitraan(): ?string
     {
-        foreach (['tb_mitra_kemitraan', 'tb_kemitraan', 'tb_honor_alokasi', 'tb_kegiatan_mitra'] as $nama) {
+        foreach (['tb_kegiatan_petugas', 'tb_mitra_kemitraan', 'tb_kemitraan', 'tb_honor_alokasi', 'tb_kegiatan_mitra'] as $nama) {
             if (Schema::hasTable($nama)) {
                 return $nama;
             }
         }
         return null;
+    }
+
+    private function tabelMasterMitra(): ?string
+    {
+        foreach (['tb_mitra', 'mitras', 'master_mitra'] as $nama) {
+            if (Schema::hasTable($nama)) {
+                return $nama;
+            }
+        }
+        return null;
+    }
+
+    private function terbilangTanggal(int $angka): string
+    {
+        $satuan = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh', 'Sebelas'];
+
+        if ($angka < 12) {
+            return $satuan[$angka];
+        }
+        if ($angka < 20) {
+            return $satuan[$angka - 10] . ' Belas';
+        }
+        if ($angka < 32) {
+            $puluh = intdiv($angka, 10);
+            $sisa = $angka % 10;
+            return trim($satuan[$puluh] . ' Puluh ' . ($sisa > 0 ? $satuan[$sisa] : ''));
+        }
+
+        return (string) $angka;
     }
 
     private function ambilDataPpk(int $tahun): array
@@ -326,9 +513,8 @@ class DokumenMitraController extends Controller
 
     private function tahunAktif(Request $request): int
     {
-        $tahun = (int) $request->session()->get('tahun_aktif', 0);
-        abort_unless($tahun >= 2020 && $tahun <= now('Asia/Jakarta')->year + 1, 403);
-        return $tahun;
+        $tahun = (int) $request->session()->get('tahun_aktif', now('Asia/Jakarta')->year);
+        return ($tahun >= 2020 && $tahun <= now('Asia/Jakarta')->year + 1) ? $tahun : now('Asia/Jakarta')->year;
     }
 
     private function otorisasiLihat(Request $request): void
