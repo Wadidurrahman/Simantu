@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
 import { Head, router, useForm } from '@inertiajs/react';
 
 export default function MasterMitra({ auth, mitras = [], usersMitra = [], filters = {} }) {
