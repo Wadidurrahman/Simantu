@@ -130,7 +130,7 @@ class TimController extends Controller
         $dipakaiTranslok = Schema::hasTable('tb_translok_master') &&
             DB::table('tb_translok_master')->where('tim_id', $tim->id)->exists();
 
-        $dipakaiKegiatan = Schema::hasTable('tb_kegiatan') &&
+        $dipakaiKegiatan = Schema::hasTable('tb_kegiatan_translok') &&
             $tim->kegiatan()->exists();
 
         abort_if(

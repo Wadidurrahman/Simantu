@@ -38,7 +38,7 @@ class TranslokMasterController extends Controller
 
         $query = DB::table('tb_translok_master as m')
             ->leftJoin('tb_tim as t', 't.id', '=', 'm.tim_id')
-            ->leftJoin('tb_kegiatan as k', 'k.id', '=', 'm.kegiatan_id')
+            ->leftJoin('tb_kegiatan_translok as k', 'k.id', '=', 'm.kegiatan_id')
             ->leftJoinSub($alokasiSub, 'alok', fn ($join) => $join->on('alok.translok_master_id', '=', 'm.id'))
             ->leftJoinSub($realisasiSub, 'real', fn ($join) => $join->on('real.translok_master_id', '=', 'm.id'))
             ->where('m.tahun', (string) $tahun)
@@ -93,7 +93,7 @@ class TranslokMasterController extends Controller
             ->values()
             ->all();
 
-        $queryKegiatan = DB::table('tb_kegiatan')
+        $queryKegiatan = DB::table('tb_kegiatan_translok')
             ->where('tahun', (string) $tahun)
             ->where('is_active', true);
 
@@ -391,7 +391,7 @@ class TranslokMasterController extends Controller
 
         $data = Validator::make($input, [
             'tim_id' => ['nullable', 'integer', Rule::exists('tb_tim', 'id')],
-            'kegiatan_id' => ['nullable', 'integer', Rule::exists('tb_kegiatan', 'id')],
+            'kegiatan_id' => ['nullable', 'integer', Rule::exists('tb_kegiatan_translok', 'id')],
             'uraian' => ['nullable', 'string'],
             'vol_a' => ['required', 'integer', 'min:1', 'max:4294967295'],
             'satuan' => ['required', 'string', 'max:30'],
@@ -410,7 +410,7 @@ class TranslokMasterController extends Controller
         $kegiatan = null;
 
         if ($kegiatanId !== null) {
-            $kegiatan = DB::table('tb_kegiatan')
+            $kegiatan = DB::table('tb_kegiatan_translok')
                 ->where('id', $kegiatanId)
                 ->where('tahun', (string) $tahun)
                 ->where('is_active', true)

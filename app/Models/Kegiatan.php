@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Kegiatan extends Model
 {
-    protected $table = 'tb_kegiatan';
+    protected $table = 'tb_kegiatan_translok';
 
     protected $fillable = [
         'tahun',

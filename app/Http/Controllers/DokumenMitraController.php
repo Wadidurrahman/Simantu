@@ -234,7 +234,7 @@ class DokumenMitraController extends Controller
         $pengguna = $request->user();
         $kolomMitra = Schema::hasColumn($tabel, 'mitra_id') ? 'mitra_id' : 'user_id';
         $kolomKegiatan = Schema::hasColumn($tabel, 'kegiatan_id') ? 'kegiatan_id' : 'honor_master_id';
-        $tabelMaster = Schema::hasTable('tb_kegiatan') ? 'tb_kegiatan' : 'tb_honor_master';
+        $tabelMaster = Schema::hasTable('tb_kegiatan_translok') ? 'tb_kegiatan_translok' : 'tb_honor_master';
 
         $query = DB::table($tabel . ' as a')
             ->join($tabelMaster . ' as m', 'm.id', '=', 'a.' . $kolomKegiatan)

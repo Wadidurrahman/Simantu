@@ -97,12 +97,12 @@ class DashboardController extends Controller
         $awalBulan = Carbon::create($tahun, $sekarang->month, 1, 0, 0, 0, 'Asia/Jakarta')->startOfMonth()->toDateTimeString();
         $akhirBulan = Carbon::create($tahun, $sekarang->month, 1, 0, 0, 0, 'Asia/Jakarta')->endOfMonth()->toDateTimeString();
 
-        $qKegiatanAktif = DB::table('tb_kegiatan')
+        $qKegiatanAktif = DB::table('tb_kegiatan_translok')
             ->where('tahun', $tahunString)
             ->where('status', 'berjalan')
             ->where('is_active', 1);
 
-        $qKegiatanBaru = DB::table('tb_kegiatan')
+        $qKegiatanBaru = DB::table('tb_kegiatan_translok')
             ->where('tahun', $tahunString)
             ->whereBetween('created_at', [$awalBulan, $akhirBulan]);
 
@@ -119,7 +119,7 @@ class DashboardController extends Controller
             ->where('alokasi.status', 'draft');
 
         $qMitra = DB::table('tb_kegiatan_petugas as kp')
-            ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+            ->join('tb_kegiatan_translok as k', 'k.id', '=', 'kp.kegiatan_id')
             ->where('kp.tahun', $tahunString)
             ->whereNotNull('kp.mitra_id')
             ->where('kp.status', '!=', 'dibatalkan');
@@ -144,7 +144,7 @@ class DashboardController extends Controller
 
     private function kegiatanTerkini(int $tahun, ?array $timIds): array
     {
-        $query = DB::table('tb_kegiatan as k')
+        $query = DB::table('tb_kegiatan_translok as k')
             ->leftJoin('tb_tim as t', 't.id', '=', 'k.tim_id')
             ->where('k.tahun', (string) $tahun)
             ->select('k.id', 'k.ur_giat', 'k.tanggal_selesai', 'k.status', 't.nama_tim');
@@ -184,7 +184,7 @@ class DashboardController extends Controller
     private function ringkasanHonor(int $tahun, ?array $timIds): array
     {
         $query = DB::table('tb_kegiatan_petugas as kp')
-            ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+            ->join('tb_kegiatan_translok as k', 'k.id', '=', 'kp.kegiatan_id')
             ->where('kp.tahun', (string) $tahun);
 
         if ($timIds !== null) {

@@ -64,7 +64,7 @@ class RealisasiKegiatanController extends Controller
             ->orderBy('id')
             ->get(['id', 'nama_tim']);
 
-        $kegiatans = DB::table('tb_kegiatan as k')
+        $kegiatans = DB::table('tb_kegiatan_translok as k')
             ->leftJoin('tb_tim as t', 't.id', '=', 'k.tim_id')
             ->where('k.tahun', (string) $tahun)
             ->where('k.is_active', 1)
@@ -97,7 +97,7 @@ class RealisasiKegiatanController extends Controller
         $validated = $request->validated();
         $kegiatanId = (int) ($validated['kegiatan_id'] ?? $request->input('id'));
 
-        $kegiatan = DB::table('tb_kegiatan')->where('id', $kegiatanId)->first();
+        $kegiatan = DB::table('tb_kegiatan_translok')->where('id', $kegiatanId)->first();
         abort_unless($kegiatan, 404);
 
         if (!in_array($user->role, self::GLOBAL_ROLES, true)) {
@@ -125,19 +125,19 @@ class RealisasiKegiatanController extends Controller
         ];
 
         foreach ($candidateFields as $field) {
-            if (array_key_exists($field, $validated) && Schema::hasColumn('tb_kegiatan', $field)) {
+            if (array_key_exists($field, $validated) && Schema::hasColumn('tb_kegiatan_translok', $field)) {
                 $updateData[$field] = $validated[$field];
             }
         }
 
-        if ($request->hasFile('bukti_dukung') && Schema::hasColumn('tb_kegiatan', 'bukti_dukung')) {
+        if ($request->hasFile('bukti_dukung') && Schema::hasColumn('tb_kegiatan_translok', 'bukti_dukung')) {
             if (!empty($kegiatan->bukti_dukung)) {
                 Storage::disk('public')->delete($kegiatan->bukti_dukung);
             }
             $updateData['bukti_dukung'] = $request->file('bukti_dukung')->store('realisasi-kegiatan', 'public');
         }
 
-        DB::table('tb_kegiatan')->where('id', $kegiatanId)->update($updateData);
+        DB::table('tb_kegiatan_translok')->where('id', $kegiatanId)->update($updateData);
 
         return back()->with('success', 'Realisasi kegiatan berhasil disimpan.');
     }

@@ -18,7 +18,7 @@ class RekapController extends Controller
         $tabelMitra = $this->tabelMitra();
 
         $query = DB::table('tb_kegiatan_petugas as kp')
-            ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+            ->join('tb_kegiatan_translok as k', 'k.id', '=', 'kp.kegiatan_id')
             ->leftJoin('users as u', 'u.id', '=', 'kp.user_id')
             ->where('kp.tahun', (string) $tahun)
             ->where('kp.status', '!=', 'dibatalkan');
@@ -69,7 +69,7 @@ class RekapController extends Controller
         $timIds = $this->daftarTimPengguna($request->user(), $tahun);
 
         $qHonor = DB::table('tb_kegiatan_petugas as kp')
-            ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+            ->join('tb_kegiatan_translok as k', 'k.id', '=', 'kp.kegiatan_id')
             ->where('kp.tahun', $tahunString)
             ->where('kp.status', '!=', 'dibatalkan');
 

@@ -116,9 +116,9 @@ class MitraKemitraanController extends Controller
             ->get(['id', 'nama_tim']);
 
         $volColumn = collect(['target_vol', 'target_volume', 'vol', 'volume'])
-            ->first(fn ($col) => Schema::hasColumn('tb_kegiatan', $col));
+            ->first(fn ($col) => Schema::hasColumn('tb_kegiatan_translok', $col));
 
-        $kegiatanList = DB::table('tb_kegiatan as k')
+        $kegiatanList = DB::table('tb_kegiatan_translok as k')
             ->where('k.tahun', $tahun)
             ->where('k.is_active', 1)
             ->when(!$isGlobal, fn ($q) => $q->whereIn('k.tim_id', $allowedTimIds))
@@ -151,7 +151,7 @@ class MitraKemitraanController extends Controller
             ->get(['id', 'name', 'nip', 'username']);
 
         $query = DB::table('tb_kegiatan_petugas as kp')
-            ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+            ->join('tb_kegiatan_translok as k', 'k.id', '=', 'kp.kegiatan_id')
             ->leftJoin('tb_tim as t', 't.id', '=', 'k.tim_id')
             ->leftJoin('users as u', 'u.id', '=', 'kp.user_id')
             ->where('kp.tahun', $tahun)
@@ -205,7 +205,7 @@ class MitraKemitraanController extends Controller
         $validated = $request->validate([
             'tahun' => ['required', 'string', 'size:4'],
             'bulan' => ['required', 'integer', 'min:1', 'max:12'],
-            'kegiatan_id' => ['required', 'integer', 'exists:tb_kegiatan,id'],
+            'kegiatan_id' => ['required', 'integer', 'exists:tb_kegiatan_translok,id'],
             'tipe_petugas' => ['required', 'in:mitra,organik'],
             'mitra_id' => ['nullable', 'required_if:tipe_petugas,mitra', 'integer'],
             'user_id' => ['nullable', 'required_if:tipe_petugas,organik', 'integer', 'exists:users,id'],
@@ -215,7 +215,7 @@ class MitraKemitraanController extends Controller
             'vol' => ['required', 'numeric', 'min:1'],
         ]);
 
-        $kegiatan = DB::table('tb_kegiatan')->where('id', $validated['kegiatan_id'])->first();
+        $kegiatan = DB::table('tb_kegiatan_translok')->where('id', $validated['kegiatan_id'])->first();
         abort_if(!$kegiatan, 404);
 
         if (!in_array($user->role, self::GLOBAL_ROLES, true)) {
@@ -297,7 +297,7 @@ class MitraKemitraanController extends Controller
     {
         $user = $request->user();
         $row = DB::table('tb_kegiatan_petugas as kp')
-            ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+            ->join('tb_kegiatan_translok as k', 'k.id', '=', 'kp.kegiatan_id')
             ->where('kp.id', $id)
             ->first(['kp.*', 'k.tim_id']);
 
@@ -365,7 +365,7 @@ class MitraKemitraanController extends Controller
     {
         $user = $request->user();
         $row = DB::table('tb_kegiatan_petugas as kp')
-            ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+            ->join('tb_kegiatan_translok as k', 'k.id', '=', 'kp.kegiatan_id')
             ->where('kp.id', $id)
             ->first(['kp.*', 'k.tim_id']);
 
@@ -422,7 +422,7 @@ class MitraKemitraanController extends Controller
     {
         $user = $request->user();
         $row = DB::table('tb_kegiatan_petugas as kp')
-            ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+            ->join('tb_kegiatan_translok as k', 'k.id', '=', 'kp.kegiatan_id')
             ->where('kp.id', $id)
             ->first(['kp.*', 'k.tim_id']);
 
@@ -451,7 +451,7 @@ class MitraKemitraanController extends Controller
             'dari_bulan' => ['required', 'integer', 'min:1', 'max:12'],
             'ke_bulan' => ['required', 'integer', 'min:1', 'max:12', 'different:dari_bulan'],
             'tim_id' => ['required', 'integer', 'exists:tb_tim,id'],
-            'kegiatan_id' => ['nullable', 'integer', 'exists:tb_kegiatan,id'],
+            'kegiatan_id' => ['nullable', 'integer', 'exists:tb_kegiatan_translok,id'],
         ]);
 
         if (!in_array($user->role, self::GLOBAL_ROLES, true)) {
@@ -469,7 +469,7 @@ class MitraKemitraanController extends Controller
 
         DB::transaction(function () use ($validated, $request, &$copied, $generated, $batasSbm, $mitraAktifIds) {
             $sumber = DB::table('tb_kegiatan_petugas as kp')
-                ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+                ->join('tb_kegiatan_translok as k', 'k.id', '=', 'kp.kegiatan_id')
                 ->where('kp.tahun', $validated['tahun'])
                 ->where('kp.bulan', $validated['dari_bulan'])
                 ->where('k.tim_id', $validated['tim_id'])
@@ -572,7 +572,7 @@ class MitraKemitraanController extends Controller
         $rekap = $mitraTable
             ? DB::table('tb_kegiatan_petugas as kp')
                 ->join("{$mitraTable} as m", 'm.id', '=', 'kp.mitra_id')
-                ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+                ->join('tb_kegiatan_translok as k', 'k.id', '=', 'kp.kegiatan_id')
                 ->where('kp.tahun', $tahun)
                 ->where('kp.bulan', $bulan)
                 ->where('kp.status', '!=', 'dibatalkan')
@@ -605,7 +605,7 @@ class MitraKemitraanController extends Controller
         $bulan = (int) ($request->input('bulan') ?: now()->month);
 
         $rekap = DB::table('tb_kegiatan_petugas as kp')
-            ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+            ->join('tb_kegiatan_translok as k', 'k.id', '=', 'kp.kegiatan_id')
             ->leftJoin('tb_tim as t', 't.id', '=', 'k.tim_id')
             ->where('kp.tahun', $tahun)
             ->where('kp.bulan', $bulan)
