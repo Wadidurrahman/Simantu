@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
+import ConfirmModal from '@/Components/ConfirmModal';
 import {
     Plus, Copy, Search, Columns3, Download, Printer, FileSpreadsheet,
     FileText, Edit3, Trash2, FileCheck2, X, ChevronDown
@@ -65,6 +66,8 @@ export default function InputKemitraan({
     const [editingItem, setEditingItem] = useState(null);
     const [openCopyModal, setOpenCopyModal] = useState(false);
     const [bastTarget, setBastTarget] = useState(null);
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [deleting, setDeleting] = useState(false);
     const [petugasSearch, setPetugasSearch] = useState('');
 
     const tahun = filters.tahun || new Date().getFullYear();
@@ -284,8 +287,19 @@ export default function InputKemitraan({
     };
 
     const handleDelete = (row) => {
-        if (!confirm(`Hapus penugasan ${row.nama_petugas} pada kegiatan ${row.ur_giat}?`)) return;
-        router.delete(route('mitra.kemitraan.destroy', row.id), { preserveScroll: true });
+        setDeleteTarget(row);
+    };
+
+    const confirmDelete = () => {
+        if (!deleteTarget) return;
+        setDeleting(true);
+        router.delete(route('mitra.kemitraan.destroy', deleteTarget.id), {
+            preserveScroll: true,
+            onFinish: () => {
+                setDeleting(false);
+                setDeleteTarget(null);
+            },
+        });
     };
 
     const copyForm = useForm({
@@ -338,21 +352,10 @@ export default function InputKemitraan({
     const submitBastDownload = (e) => {
         e.preventDefault();
         if (!bastTarget) return;
-        const hiddenForm = document.createElement('form');
-        hiddenForm.method = 'POST';
-        hiddenForm.action = route('bast.cetak', bastTarget.id);
-        const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
-        const fields = { _token: csrf, ...bastForm.data };
-        Object.entries(fields).forEach(([k, v]) => {
-            const input = document.createElement('input');
-            input.type = 'hidden';
-            input.name = k;
-            input.value = v ?? '';
-            hiddenForm.appendChild(input);
-        });
-        document.body.appendChild(hiddenForm);
-        hiddenForm.submit();
-        document.body.removeChild(hiddenForm);
+        const params = new URLSearchParams(
+            Object.entries(bastForm.data).map(([k, v]) => [k, v ?? ''])
+        ).toString();
+        window.open(`${route('bast.cetak', bastTarget.id)}?${params}`, '_blank', 'noopener,noreferrer');
         setBastTarget(null);
     };
 
@@ -987,6 +990,20 @@ export default function InputKemitraan({
                     </div>
                 </div>
             )}
+                    <ConfirmModal
+                show={Boolean(deleteTarget)}
+                title="Hapus Penugasan Kemitraan"
+                description={deleteTarget ? `Apakah Anda yakin ingin menghapus penugasan ${deleteTarget.nama_petugas}?` : ''}
+                details={deleteTarget ? [
+                    { label: 'Petugas', value: deleteTarget.nama_petugas },
+                    { label: 'Kegiatan', value: deleteTarget.ur_giat },
+                ] : []}
+                confirmLabel="Ya, Hapus"
+                processingLabel="Menghapus..."
+                processing={deleting}
+                onConfirm={confirmDelete}
+                onClose={() => !deleting && setDeleteTarget(null)}
+            />
         </AuthenticatedLayout>
     );
 }
