@@ -1,0 +1,321 @@
+import React, { useState } from 'react';
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import { Head, router, useForm } from '@inertiajs/react';
+
+export default function MasterMitra({ auth, mitras = [], usersMitra = [], filters = {} }) {
+    const [search, setSearch] = useState(filters.search || '');
+    const [statusFilter, setStatusFilter] = useState(filters.status || '');
+    const [modalOpen, setModalOpen] = useState(false);
+    const [editingItem, setEditingItem] = useState(null);
+
+    const { data, setData, post, put, processing, errors, reset, clearErrors } = useForm({
+        id_sobat: '',
+        user_id: '',
+        nama: '',
+        email: '',
+        no_hp: '',
+        jenis_kelamin: '',
+        status: 'aktif',
+    });
+
+    const handleSearch = (e) => {
+        e.preventDefault();
+        router.get(route('mitra.index'), { search, status: statusFilter }, { preserveState: true });
+    };
+
+    const openCreate = () => {
+        setEditingItem(null);
+        clearErrors();
+        reset();
+        setData({
+            id_sobat: '',
+            user_id: '',
+            nama: '',
+            email: '',
+            no_hp: '',
+            jenis_kelamin: '',
+            status: 'aktif',
+        });
+        setModalOpen(true);
+    };
+
+    const openEdit = (item) => {
+        setEditingItem(item);
+        clearErrors();
+        setData({
+            id_sobat: item.id_sobat || '',
+            user_id: item.user_id || '',
+            nama: item.nama || '',
+            email: item.email || '',
+            no_hp: item.no_hp || '',
+            jenis_kelamin: item.jenis_kelamin || '',
+            status: item.status || 'aktif',
+        });
+        setModalOpen(true);
+    };
+
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        if (editingItem) {
+            put(route('mitra.update', editingItem.id), {
+                onSuccess: () => setModalOpen(false),
+            });
+        } else {
+            post(route('mitra.store'), {
+                onSuccess: () => setModalOpen(false),
+            });
+        }
+    };
+
+    const handleDelete = (item) => {
+        if (confirm(`Hapus data mitra "${item.nama}"?`)) {
+            router.delete(route('mitra.destroy', item.id));
+        }
+    };
+
+    return (
+        <AuthenticatedLayout user={auth?.user}>
+            <Head title="Master Mitra" />
+
+            <div className="p-6 space-y-4">
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                    <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+                        <div>
+                            <h1 className="text-lg font-semibold text-slate-800">Master Data Mitra</h1>
+                            <p className="text-xs text-slate-500">Total {mitras.length} mitra statistik terdaftar</p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            <form onSubmit={handleSearch} className="flex items-center gap-2">
+                                <input
+                                    type="text"
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    placeholder="Cari nama / ID Sobat / HP..."
+                                    className="text-sm border-slate-300 rounded-lg focus:border-blue-500 focus:ring-blue-500"
+                                />
+                                <select
+                                    value={statusFilter}
+                                    onChange={(e) => {
+                                        setStatusFilter(e.target.value);
+                                        router.get(route('mitra.index'), { search, status: e.target.value }, { preserveState: true });
+                                    }}
+                                    className="text-sm border-slate-300 rounded-lg focus:border-blue-500 focus:ring-blue-500"
+                                >
+                                    <option value="">Semua Status</option>
+                                    <option value="aktif">Aktif</option>
+                                    <option value="nonaktif">Nonaktif</option>
+                                </select>
+                                <button
+                                    type="submit"
+                                    className="px-3 py-2 text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-300"
+                                >
+                                    Cari
+                                </button>
+                            </form>
+
+                            <button
+                                type="button"
+                                onClick={openCreate}
+                                className="px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-sm"
+                            >
+                                + Tambah Mitra
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                        <table className="min-w-full divide-y divide-slate-200 text-sm">
+                            <thead className="bg-slate-50 text-slate-600 text-xs uppercase">
+                                <tr>
+                                    <th className="px-4 py-3 text-left">No</th>
+                                    <th className="px-4 py-3 text-left">ID Sobat</th>
+                                    <th className="px-4 py-3 text-left">Nama Lengkap</th>
+                                    <th className="px-4 py-3 text-left">L/P</th>
+                                    <th className="px-4 py-3 text-left">Email & No. HP</th>
+                                    <th className="px-4 py-3 text-left">Akun Login</th>
+                                    <th className="px-4 py-3 text-center">Status</th>
+                                    <th className="px-4 py-3 text-right">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 bg-white">
+                                {mitras.length === 0 ? (
+                                    <tr>
+                                        <td colSpan="8" className="px-4 py-8 text-center text-slate-400">
+                                            Belum ada data mitra yang ditemukan.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    mitras.map((m, i) => (
+                                        <tr key={m.id} className="hover:bg-slate-50">
+                                            <td className="px-4 py-2.5 text-slate-500">{i + 1}</td>
+                                            <td className="px-4 py-2.5 font-mono text-xs text-slate-700">{m.id_sobat || '-'}</td>
+                                            <td className="px-4 py-2.5 font-medium text-slate-800">{m.nama}</td>
+                                            <td className="px-4 py-2.5 text-slate-600 capitalize">{m.jenis_kelamin || '-'}</td>
+                                            <td className="px-4 py-2.5 text-xs text-slate-600">
+                                                <div>{m.email || '-'}</div>
+                                                <div className="text-slate-400">{m.no_hp || '-'}</div>
+                                            </td>
+                                            <td className="px-4 py-2.5 text-xs text-slate-600">
+                                                {m.akun_username ? (
+                                                    <span className="px-2 py-0.5 bg-blue-50 text-blue-700 rounded font-mono">
+                                                        {m.akun_username}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-slate-400">-</span>
+                                                )}
+                                            </td>
+                                            <td className="px-4 py-2.5 text-center">
+                                                <span
+                                                    className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                                                        m.status === 'aktif'
+                                                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                            : 'bg-slate-100 text-slate-600 border border-slate-200'
+                                                    }`}
+                                                >
+                                                    {m.status}
+                                                </span>
+                                            </td>
+                                            <td className="px-4 py-2.5 text-right space-x-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openEdit(m)}
+                                                    className="text-xs font-medium text-blue-600 hover:text-blue-800"
+                                                >
+                                                    Edit
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDelete(m)}
+                                                    className="text-xs font-medium text-red-600 hover:text-red-800"
+                                                >
+                                                    Hapus
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            {modalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+                    <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-lg p-6">
+                        <h2 className="text-base font-semibold text-slate-800 mb-4">
+                            {editingItem ? 'Edit Data Mitra' : 'Tambah Data Mitra Baru'}
+                        </h2>
+                        <form onSubmit={handleSubmit} className="space-y-3 text-sm">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-600 mb-1">ID Sobat</label>
+                                    <input
+                                        type="text"
+                                        value={data.id_sobat}
+                                        onChange={(e) => setData('id_sobat', e.target.value)}
+                                        className="w-full border-slate-300 rounded-lg text-sm"
+                                        placeholder="Contoh: 357423010001"
+                                    />
+                                    {errors.id_sobat && <p className="text-xs text-red-600 mt-1">{errors.id_sobat}</p>}
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
+                                    <select
+                                        value={data.status}
+                                        onChange={(e) => setData('status', e.target.value)}
+                                        className="w-full border-slate-300 rounded-lg text-sm"
+                                    >
+                                        <option value="aktif">Aktif</option>
+                                        <option value="nonaktif">Nonaktif</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Nama Lengkap *</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={data.nama}
+                                    onChange={(e) => setData('nama', e.target.value)}
+                                    className="w-full border-slate-300 rounded-lg text-sm"
+                                />
+                                {errors.nama && <p className="text-xs text-red-600 mt-1">{errors.nama}</p>}
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-600 mb-1">Jenis Kelamin</label>
+                                    <select
+                                        value={data.jenis_kelamin}
+                                        onChange={(e) => setData('jenis_kelamin', e.target.value)}
+                                        className="w-full border-slate-300 rounded-lg text-sm"
+                                    >
+                                        <option value="">-- Pilih --</option>
+                                        <option value="laki-laki">Laki-laki</option>
+                                        <option value="perempuan">Perempuan</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-600 mb-1">No. HP / WhatsApp</label>
+                                    <input
+                                        type="text"
+                                        value={data.no_hp}
+                                        onChange={(e) => setData('no_hp', e.target.value)}
+                                        className="w-full border-slate-300 rounded-lg text-sm"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-600 mb-1">Email</label>
+                                    <input
+                                        type="email"
+                                        value={data.email}
+                                        onChange={(e) => setData('email', e.target.value)}
+                                        className="w-full border-slate-300 rounded-lg text-sm"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-600 mb-1">Tautkan Akun Login (Opsional)</label>
+                                    <select
+                                        value={data.user_id}
+                                        onChange={(e) => setData('user_id', e.target.value)}
+                                        className="w-full border-slate-300 rounded-lg text-sm"
+                                    >
+                                        <option value="">-- Tanpa Akun --</option>
+                                        {usersMitra.map((u) => (
+                                            <option key={u.id} value={u.id}>
+                                                {u.name} ({u.username})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                                <button
+                                    type="button"
+                                    onClick={() => setModalOpen(false)}
+                                    className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={processing}
+                                    className="px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg disabled:opacity-50"
+                                >
+                                    {processing ? 'Menyimpan...' : 'Simpan'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+        </AuthenticatedLayout>
+    );
+}

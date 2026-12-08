@@ -4,6 +4,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DokumenMitraController;
 use App\Http\Controllers\KegiatanController;
 use App\Http\Controllers\KegiatanPetugasController;
+use App\Http\Controllers\MasterMitraController;
 use App\Http\Controllers\MitraKemitraanController;
 use App\Http\Controllers\PegawaiController;
 use App\Http\Controllers\PenilaianKinerjaController;
@@ -14,7 +15,6 @@ use App\Http\Controllers\RealisasiKegiatanController;
 use App\Http\Controllers\RekapController;
 use App\Http\Controllers\TimController;
 use App\Http\Controllers\TranslokAlokasiController;
-use App\Http\Controllers\TranslokBookingWindowController;
 use App\Http\Controllers\TranslokDetailController;
 use App\Http\Controllers\TranslokMasterController;
 use Illuminate\Support\Facades\Route;
@@ -67,7 +67,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/kemitraan/tandai-dibayar', [MitraKemitraanController::class, 'tandaiDibayar'])->name('kemitraan.tandai-dibayar');
         });
 
-        Route::redirect('/mitra', '/mitra/kemitraan')->name('mitra.index');
+        Route::resource('mitra', MasterMitraController::class)->except(['create', 'show', 'edit']);
 
         Route::match(['get', 'post'], '/bast/{id_a}/cetak', [DokumenMitraController::class, 'cetak'])->name('bast.cetak');
         Route::get('/dokumen-mitra', [DokumenMitraController::class, 'index'])->name('dokumen-mitra.index');
@@ -105,10 +105,6 @@ Route::middleware('auth')->group(function () {
             Route::delete('/detail/{id}', [TranslokDetailController::class, 'destroy'])->name('translok.detail.destroy');
 
             Route::get('/view', [TranslokDetailController::class, 'view'])->name('translok.view.index');
-
-            // Route::get('/booking-window', [TranslokBookingWindowController::class, 'index'])->name('translok.booking-window.index');
-            // Route::post('/booking-window', [TranslokBookingWindowController::class, 'store'])->name('translok.booking-window.store');
-            // Route::delete('/booking-window/{bookingWindow}', [TranslokBookingWindowController::class, 'destroy'])->name('translok.booking-window.destroy');
         });
 
         Route::get('/pegawai/search-nip', [PegawaiController::class, 'searchNip'])->name('pegawai.search-nip');
