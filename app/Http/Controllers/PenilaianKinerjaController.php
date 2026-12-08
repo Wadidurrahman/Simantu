@@ -25,6 +25,11 @@ class PenilaianKinerjaController extends Controller
         };
     }
 
+    private function hitungNilaiAkhir(float $disiplin, float $kinerja, float $kerjasama): float
+    {
+        return round(($disiplin * 0.2) + ($kinerja * 0.6) + ($kerjasama * 0.2), 2);
+    }
+
     private function getMasterTahunId(int $tahun): ?int
     {
         if (!Schema::hasTable('master_tahun')) {
@@ -197,7 +202,7 @@ class PenilaianKinerjaController extends Controller
         $d = (float) $data['nilai_kedisiplinan'];
         $k = (float) $data['nilai_kinerja'];
         $s = (float) $data['nilai_kerjasama'];
-        $rataRata = round(($d + $k + $s) / 3, 2);
+        $rataRata = $this->hitungNilaiAkhir($d, $k, $s);
         $masterTahunId = $this->getMasterTahunId($tahun);
 
         DB::table('tb_penilaian_kinerja')->updateOrInsert(
@@ -318,14 +323,20 @@ class PenilaianKinerjaController extends Controller
                     ? ($timByKetua->get($row->anggota_id) ?? '-')
                     : ($timByKetua->get($row->evaluator_id) ?? '-');
 
+                $nilaiAkhir = $this->hitungNilaiAkhir(
+                    (float) $row->nilai_kedisiplinan,
+                    (float) $row->nilai_kinerja,
+                    (float) $row->nilai_kerjasama
+                );
+
                 return [
                     'id' => $row->id,
                     'periode_bulan' => $row->periode_bulan,
                     'nilai_kedisiplinan' => $row->nilai_kedisiplinan,
                     'nilai_kinerja' => $row->nilai_kinerja,
                     'nilai_kerjasama' => $row->nilai_kerjasama,
-                    'rata_rata' => $row->rata_rata,
-                    'predikat' => $this->hitungPredikat($row->rata_rata !== null ? (float) $row->rata_rata : null),
+                    'rata_rata' => $nilaiAkhir,
+                    'predikat' => $this->hitungPredikat($nilaiAkhir),
                     'catatan' => $row->catatan,
                     'nama_tim' => $namaTim,
                     'nama_anggota' => $row->nama_anggota,
