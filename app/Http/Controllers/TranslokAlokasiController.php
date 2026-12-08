@@ -147,8 +147,8 @@ class TranslokAlokasiController extends Controller
             $queryPegawai->where('id', $request->user()->id);
         }
 
-        $jadwalKegiatanBulanIni = DB::table('tb_kegiatan_petugas as kp')
-            ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+        $jadwalKegiatanWeb = DB::table('tb_kegiatan_petugas as kp')
+            ->join('tb_kegiatan_translok as k', 'k.id', '=', 'kp.kegiatan_id')
             ->whereNotNull('kp.user_id')
             ->where('kp.status', '!=', 'dibatalkan')
             ->where('k.is_active', 1)
@@ -159,10 +159,29 @@ class TranslokAlokasiController extends Controller
             ->whereDate('k.tanggal_selesai', '>=', $awalBulan)
             ->get([
                 'kp.user_id',
-                'k.ur_giat',
+                'k.ur_giat as nama_kegiatan',
                 'k.tanggal_mulai',
                 'k.tanggal_selesai',
-            ])
+            ]);
+
+        $jadwalKegiatanAndroid = DB::table('tb_penugasan as p')
+            ->join('tb_kegiatan as k', 'k.id', '=', 'p.kegiatan_id')
+            ->whereNotNull('p.ditugaskan_kepada')
+            ->whereNotIn('p.status', ['dibatalkan', 'ditolak'])
+            ->whereNotIn('k.status', ['dibatalkan'])
+            ->whereNotNull('k.tanggal_mulai')
+            ->whereNotNull('k.tanggal_selesai')
+            ->whereDate('k.tanggal_mulai', '<=', $akhirBulan)
+            ->whereDate('k.tanggal_selesai', '>=', $awalBulan)
+            ->get([
+                'p.ditugaskan_kepada as user_id',
+                DB::raw("CONCAT('[Android] ', k.nama_kegiatan) as nama_kegiatan"),
+                'k.tanggal_mulai',
+                'k.tanggal_selesai',
+            ]);
+
+        $jadwalKegiatanBulanIni = $jadwalKegiatanWeb
+            ->concat($jadwalKegiatanAndroid)
             ->groupBy('user_id');
 
         $pegawai = $queryPegawai
@@ -176,8 +195,9 @@ class TranslokAlokasiController extends Controller
                     'nip' => $item->nip,
                     'name' => $item->name,
                     'role' => $item->role,
+                    'has_android_task' => $jadwal->contains(fn ($j) => str_starts_with((string) $j->nama_kegiatan, '[Android]')),
                     'jadwal_kegiatan' => $jadwal->map(fn ($j) => [
-                        'nama_kegiatan' => $j->ur_giat,
+                        'nama_kegiatan' => $j->nama_kegiatan,
                         'tanggal_mulai' => $j->tanggal_mulai,
                         'tanggal_selesai' => $j->tanggal_selesai,
                     ])->values()->all(),
@@ -491,8 +511,21 @@ class TranslokAlokasiController extends Controller
 
     private function pastikanTidakBentrokKegiatan(int $pegawaiId, string $mulai, string $selesai, ?int $kecualiKegiatanId = null): void
     {
+        $bentrokAndroid = DB::table('tb_penugasan as p')
+            ->join('tb_kegiatan as k', 'k.id', '=', 'p.kegiatan_id')
+            ->where('p.ditugaskan_kepada', $pegawaiId)
+            ->whereNotIn('p.status', ['dibatalkan', 'ditolak'])
+            ->whereNotIn('k.status', ['dibatalkan'])
+            ->first(['k.nama_kegiatan', 'k.tanggal_mulai', 'k.tanggal_selesai']);
+
+        if ($bentrokAndroid !== null) {
+            throw ValidationException::withMessages([
+                'pegawai_id' => "Pegawai sudah memiliki penugasan kegiatan Android \"{$bentrokAndroid->nama_kegiatan}\" ({$bentrokAndroid->tanggal_mulai} s.d. {$bentrokAndroid->tanggal_selesai}) sehingga tidak diperbolehkan menerima alokasi translok.",
+            ]);
+        }
+
         $query = DB::table('tb_kegiatan_petugas as kp')
-            ->join('tb_kegiatan as k', 'k.id', '=', 'kp.kegiatan_id')
+            ->join('tb_kegiatan_translok as k', 'k.id', '=', 'kp.kegiatan_id')
             ->where('kp.user_id', $pegawaiId)
             ->where('kp.status', '!=', 'dibatalkan')
             ->where('k.is_active', 1)
@@ -641,7 +674,7 @@ class TranslokAlokasiController extends Controller
     private function pastikanKegiatanMaster(object $master, int $tahun): void
     {
         $valid = $master->kegiatan_id !== null &&
-            DB::table('tb_kegiatan')
+            DB::table('tb_kegiatan_translok')
                 ->where('id', $master->kegiatan_id)
                 ->where('tim_id', $master->tim_id)
                 ->where('tahun', (string) $tahun)

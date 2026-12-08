@@ -97,7 +97,7 @@ export default function InputPenilaian({
                 const s = parseFloat(diperbarui.nilai_kerjasama);
                 diperbarui.rata_rata =
                     !Number.isNaN(d) && !Number.isNaN(k) && !Number.isNaN(s)
-                        ? Number(((d + k + s) / 3).toFixed(2))
+                        ? Number(((d * 0.2) + (k * 0.6) + (s * 0.2))).toFixed(2)
                         : null;
                 return diperbarui;
             })

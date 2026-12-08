@@ -58,6 +58,7 @@ class TranslokDetailController extends Controller
             ->get();
 
         $ids = $alokasi->pluck('id')->all();
+        $pegawaiIds = $alokasi->pluck('pegawai_id')->unique()->all();
 
         $details = !empty($ids)
             ? DB::table('tb_translok_detail')
@@ -68,8 +69,19 @@ class TranslokDetailController extends Controller
                 ->groupBy('translok_alokasi_id')
             : collect();
 
-        $items = $alokasi->map(function ($item) use ($details) {
+        $androidTasksByUser = !empty($pegawaiIds)
+            ? DB::table('tb_penugasan as p')
+                ->join('tb_kegiatan as k', 'k.id', '=', 'p.kegiatan_id')
+                ->whereIn('p.ditugaskan_kepada', $pegawaiIds)
+                ->whereNotIn('p.status', ['dibatalkan', 'ditolak'])
+                ->whereNotIn('k.status', ['dibatalkan'])
+                ->get(['p.ditugaskan_kepada as pegawai_id', 'k.nama_kegiatan', 'k.tanggal_mulai', 'k.tanggal_selesai'])
+                ->groupBy('pegawai_id')
+            : collect();
+
+        $items = $alokasi->map(function ($item) use ($details, $androidTasksByUser) {
             $rows = $details->get($item->id, collect());
+            $androidTask = $androidTasksByUser->get($item->pegawai_id)?->first();
 
             return [
                 'id' => $item->id,
@@ -83,6 +95,10 @@ class TranslokDetailController extends Controller
                 'tanggal_selesai' => $item->tanggal_selesai,
                 'volume' => (int) $item->volume,
                 'jumlah_detail' => $rows->count(),
+                'has_android_task' => $androidTask !== null,
+                'android_task_info' => $androidTask
+                    ? "{$androidTask->nama_kegiatan} ({$androidTask->tanggal_mulai} s.d. {$androidTask->tanggal_selesai})"
+                    : null,
                 'details' => $rows->map(fn ($detail) => [
                     'id' => $detail->id,
                     'tanggal' => $detail->tanggal,
@@ -110,6 +126,8 @@ class TranslokDetailController extends Controller
 
         $tahun = $this->tahunAktif($request);
         $alokasi = $this->kunciAlokasi($request, $data['translok_alokasi_id'], $tahun, false);
+
+        $androidTask = $this->cekPenugasanAktifAndroid((int) $alokasi->pegawai_id);
 
         $first = $this->bolehKelolaHistoris($request)
             ? $alokasi->tanggal_mulai
@@ -142,15 +160,19 @@ class TranslokDetailController extends Controller
 
                 $dates[] = [
                     'date' => $date,
-                    'taken' => $takenDates->has($date),
+                    'taken' => $takenDates->has($date) || ($androidTask !== null),
                     'off' => $isOff,
                     'off_reason' => $isOff ? $offDates->get($date) : null,
+                    'android_blocked' => $androidTask !== null,
+                    'android_reason' => $androidTask,
                 ];
             }
         }
 
         return response()->json([
             'dates' => $dates,
+            'android_blocked' => $androidTask !== null,
+            'android_reason' => $androidTask,
             'server_time' => now('Asia/Jakarta')->format('Y-m-d H:i:s'),
         ]);
     }
@@ -169,6 +191,13 @@ class TranslokDetailController extends Controller
 
         DB::transaction(function () use ($request, $data, $tahun) {
             $alokasi = $this->kunciAlokasi($request, $data['translok_alokasi_id'], $tahun, true);
+
+            $androidTask = $this->cekPenugasanAktifAndroid((int) $alokasi->pegawai_id);
+            if ($androidTask !== null) {
+                throw ValidationException::withMessages([
+                    'tanggal' => "Pegawai sedang terdaftar pada kegiatan Android \"{$androidTask}\" sehingga tidak diperbolehkan mengajukan perjalanan dinas/translok.",
+                ]);
+            }
 
             if ($alokasi->status !== 'draft') {
                 throw ValidationException::withMessages([
@@ -331,6 +360,23 @@ class TranslokDetailController extends Controller
             'tahun' => $tahun,
             'bulan' => sprintf('%02d', $bulan),
         ]);
+    }
+
+    private function cekPenugasanAktifAndroid(int $pegawaiId): ?string
+    {
+        $task = DB::table('tb_penugasan as p')
+            ->join('tb_kegiatan as k', 'k.id', '=', 'p.kegiatan_id')
+            ->where('p.ditugaskan_kepada', $pegawaiId)
+            ->whereNotIn('p.status', ['dibatalkan', 'ditolak'])
+            ->whereNotIn('k.status', ['dibatalkan'])
+            ->select(['k.nama_kegiatan', 'k.tanggal_mulai', 'k.tanggal_selesai'])
+            ->first();
+
+        if (!$task) {
+            return null;
+        }
+
+        return "{$task->nama_kegiatan} ({$task->tanggal_mulai} s.d. {$task->tanggal_selesai})";
     }
 
     private function kunciAlokasi(Request $request, int $id, int $tahun, bool $lock): object

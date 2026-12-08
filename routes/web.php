@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DokumenMitraController;
+use App\Http\Controllers\DokumentasiAndroidController;
 use App\Http\Controllers\KegiatanController;
 use App\Http\Controllers\KegiatanPetugasController;
 use App\Http\Controllers\MasterMitraController;
@@ -20,7 +21,9 @@ use App\Http\Controllers\TranslokMasterController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function (\Illuminate\Http\Request $request) {
-    if ($request->getHost() === 'simantu.bps3574.my.id') {
+    $host = strtolower($request->getHost());
+
+    if (in_array($host, ['simantu.bps3574.my.id', 'www.simantu.bps3574.my.id'], true)) {
         return auth()->check()
             ? redirect()->route('dashboard')
             : redirect()->route('login');
@@ -46,6 +49,9 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/laporan/rekap', [RekapController::class, 'rekapHonor'])->name('laporan.rekap');
         Route::get('/laporan/anggaran', [RekapController::class, 'monitoringAnggaran'])->name('laporan.anggaran');
+        Route::get('/laporan/dokumentasi-android', [DokumentasiAndroidController::class, 'index'])->name('laporan.dokumentasi-android');
+        Route::get('/laporan/dokumentasi-android/file/{id}', [DokumentasiAndroidController::class, 'downloadFile'])->name('laporan.dokumentasi-android.download');
+        Route::get('/laporan/dokumentasi-android/zip/{laporanId}', [DokumentasiAndroidController::class, 'downloadZip'])->name('laporan.dokumentasi-android.zip');
 
         Route::post('/kegiatan-petugas', [KegiatanPetugasController::class, 'store'])->name('kegiatan-petugas.store');
         Route::post('/kegiatan-petugas/copy', [KegiatanPetugasController::class, 'copyPenugasan'])->name('kegiatan-petugas.copy');
