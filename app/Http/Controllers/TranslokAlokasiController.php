@@ -35,7 +35,8 @@ class TranslokAlokasiController extends Controller
             ->join('tb_translok_master as m', 'm.id', '=', 'a.translok_master_id')
             ->join('users as p', 'p.id', '=', 'a.pegawai_id')
             ->join('tb_tim as t', 't.id', '=', 'm.tim_id')
-            ->leftJoin('users as penginput', 'penginput.id', '=', 'a.dialokasikan_oleh')
+            ->leftJoin('tb_tim as tim_pengalokasi', 'tim_pengalokasi.id', '=', 'a.dialokasikan_oleh')
+            ->leftJoin('users as penginput', 'penginput.id', '=', 'tim_pengalokasi.ketua_id')
             ->leftJoinSub($jumlahDetail, 'd', fn ($join) => $join->on('d.translok_alokasi_id', '=', 'a.id'))
             ->where('m.tahun', (string) $tahun)
             ->whereBetween('a.tanggal_mulai', [$awalBulan, $akhirBulan])
@@ -272,7 +273,7 @@ class TranslokAlokasiController extends Controller
                 'translok_master_id' => $master->id,
                 'kegiatan_id' => $master->kegiatan_id,
                 'pegawai_id' => $data['pegawai_id'],
-                'dialokasikan_oleh' => $request->user()->id,
+                'dialokasikan_oleh' => $master->tim_id ?? DB::table('tb_tim')->where('ketua_id', $request->user()->id)->value('id'),
                 'tanggal_mulai' => $data['tanggal_mulai'],
                 'tanggal_selesai' => $data['tanggal_selesai'],
                 'volume' => $data['volume'],
