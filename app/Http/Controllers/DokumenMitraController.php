@@ -376,24 +376,24 @@ class DokumenMitraController extends Controller
         $kolomVol = Schema::hasColumn($tabel, 'vol') ? 'a.vol' : 'a.volume';
 
         $kolomNamaMitra = $tabelMitra && Schema::hasColumn($tabelMitra, 'nama')
-            ? DB::raw("COALESCE(mt.nama, u.name, 'Petugas')")
+            ? "COALESCE(mt.nama, u.name, 'Petugas')"
             : ($tabelMitra && Schema::hasColumn($tabelMitra, 'nama_mitra')
-                ? DB::raw("COALESCE(mt.nama_mitra, u.name, 'Petugas')")
-                : DB::raw("COALESCE(u.name, 'Petugas')"));
+                ? "COALESCE(mt.nama_mitra, u.name, 'Petugas')"
+                : "COALESCE(u.name, 'Petugas')");
 
         $kolomNik = ($tabelMitra && Schema::hasColumn($tabelMitra, 'nik'))
-            ? DB::raw("COALESCE(mt.nik, mt.id_sobat, " . (Schema::hasColumn('users', 'nip') ? 'u.nip' : "'-'") . ", '-')")
+            ? "COALESCE(mt.nik, mt.id_sobat, " . (Schema::hasColumn('users', 'nip') ? 'u.nip' : "'-'") . ", '-')"
             : (($tabelMitra && Schema::hasColumn($tabelMitra, 'id_sobat'))
-                ? DB::raw("COALESCE(mt.id_sobat, " . (Schema::hasColumn('users', 'nip') ? 'u.nip' : "'-'") . ", '-')")
-                : (Schema::hasColumn('users', 'nip') ? DB::raw("COALESCE(u.nip, '-')") : DB::raw("'-'")));
+                ? "COALESCE(mt.id_sobat, " . (Schema::hasColumn('users', 'nip') ? 'u.nip' : "'-'") . ", '-')"
+                : (Schema::hasColumn('users', 'nip') ? "COALESCE(u.nip, '-')" : "'-'"));
 
         $kolomAlamat = ($tabelMitra && Schema::hasColumn($tabelMitra, 'alamat'))
-            ? DB::raw("COALESCE(mt.alamat, 'Kota Probolinggo')")
-            : DB::raw("'Kota Probolinggo'");
+            ? "COALESCE(mt.alamat, 'Kota Probolinggo')"
+            : "'Kota Probolinggo'";
 
         $kolomRekening = ($tabelMitra && Schema::hasColumn($tabelMitra, 'no_rekening'))
-            ? DB::raw("COALESCE(mt.no_rekening, '-')")
-            : DB::raw("'-'");
+            ? "COALESCE(mt.no_rekening, '-')"
+            : "'-'";
 
         $kolomNomorBast = Schema::hasColumn($tabel, 'nomor_bast')
             ? 'a.nomor_bast'
@@ -404,7 +404,7 @@ class DokumenMitraController extends Controller
             : (Schema::hasColumn($tabel, 'tgl_bast') ? 'a.tgl_bast' : DB::raw('null'));
 
         return $query
-            ->orderBy($kolomNamaMitra)
+            ->orderByRaw($kolomNamaMitra)
             ->orderBy('m.' . $kolomNamaKegiatan)
             ->get([
                 'a.id',
