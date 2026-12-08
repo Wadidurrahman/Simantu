@@ -4,12 +4,10 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DokumenMitraController;
 use App\Http\Controllers\KegiatanController;
 use App\Http\Controllers\KegiatanPetugasController;
-use App\Http\Controllers\MasterMitraController;
 use App\Http\Controllers\MitraKemitraanController;
 use App\Http\Controllers\PegawaiController;
 use App\Http\Controllers\PenilaianKinerjaController;
 use App\Http\Controllers\PortalController;
-use App\Http\Controllers\PortalMitraController;
 use App\Http\Controllers\PortalAplikasiController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RealisasiKegiatanController;
@@ -62,14 +60,14 @@ Route::middleware('auth')->group(function () {
             Route::get('/rekap-mitra', [MitraKemitraanController::class, 'rekapMitra'])->name('rekap-mitra');
             Route::get('/rekap-kegiatan', [MitraKemitraanController::class, 'rekapKegiatan'])->name('rekap-kegiatan');
 
-            Route::get('/tugas', [PortalMitraController::class, 'tugas'])->name('tugas');
-            Route::get('/honor', [PortalMitraController::class, 'honor'])->name('honor');
+            Route::redirect('/tugas', '/mitra/kemitraan')->name('tugas');
+            Route::redirect('/honor', '/mitra/rekap-mitra')->name('honor');
 
             Route::post('/kemitraan/{id}/unlock-bast', [MitraKemitraanController::class, 'unlockBast'])->name('kemitraan.unlock-bast');
             Route::post('/kemitraan/tandai-dibayar', [MitraKemitraanController::class, 'tandaiDibayar'])->name('kemitraan.tandai-dibayar');
         });
 
-        Route::resource('mitra', MasterMitraController::class)->except(['create', 'show', 'edit']);
+        Route::redirect('/mitra', '/mitra/kemitraan')->name('mitra.index');
 
         Route::match(['get', 'post'], '/bast/{id_a}/cetak', [DokumenMitraController::class, 'cetak'])->name('bast.cetak');
         Route::get('/dokumen-mitra', [DokumenMitraController::class, 'index'])->name('dokumen-mitra.index');
@@ -108,9 +106,9 @@ Route::middleware('auth')->group(function () {
 
             Route::get('/view', [TranslokDetailController::class, 'view'])->name('translok.view.index');
 
-            Route::get('/booking-window', [TranslokBookingWindowController::class, 'index'])->name('translok.booking-window.index');
-            Route::post('/booking-window', [TranslokBookingWindowController::class, 'store'])->name('translok.booking-window.store');
-            Route::delete('/booking-window/{bookingWindow}', [TranslokBookingWindowController::class, 'destroy'])->name('translok.booking-window.destroy');
+            // Route::get('/booking-window', [TranslokBookingWindowController::class, 'index'])->name('translok.booking-window.index');
+            // Route::post('/booking-window', [TranslokBookingWindowController::class, 'store'])->name('translok.booking-window.store');
+            // Route::delete('/booking-window/{bookingWindow}', [TranslokBookingWindowController::class, 'destroy'])->name('translok.booking-window.destroy');
         });
 
         Route::get('/pegawai/search-nip', [PegawaiController::class, 'searchNip'])->name('pegawai.search-nip');
