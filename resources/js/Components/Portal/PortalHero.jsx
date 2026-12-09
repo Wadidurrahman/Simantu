@@ -66,7 +66,7 @@ export default function PortalHero({ portal }) {
 
                 <div className="relative z-[2] flex w-full max-w-5xl flex-col items-center px-4 text-center sm:px-6">
                     <span className="mb-2 text-xs font-extrabold uppercase tracking-[0.26em] text-orange-300 drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)] sm:text-sm">
-                        SELAMAT DATANG DI PORTAL RESMI
+                        SELAMAT DATANG DI PORTAL APLIKASI &amp; LAYANAN
                     </span>
                     <span className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.24em] text-sky-100 backdrop-blur-md sm:px-4 sm:py-1.5 sm:text-xs">
                         <span className="h-2 w-2 rounded-full bg-orange-400 shadow-[0_0_8px_#fb923c]" />
