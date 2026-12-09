@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Link } from '@inertiajs/react';
 
 function DummyBuilding() {
     return (
@@ -66,7 +65,10 @@ export default function PortalHero({ portal }) {
                 </div>
 
                 <div className="relative z-[2] flex w-full max-w-5xl flex-col items-center px-4 text-center sm:px-6">
-                    <span className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.24em] text-orange-300 backdrop-blur-md sm:px-4 sm:py-1.5 sm:text-xs">
+                    <span className="mb-2 text-xs font-extrabold uppercase tracking-[0.26em] text-orange-300 drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)] sm:text-sm">
+                        SELAMAT DATANG DI PORTAL RESMI
+                    </span>
+                    <span className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.24em] text-sky-100 backdrop-blur-md sm:px-4 sm:py-1.5 sm:text-xs">
                         <span className="h-2 w-2 rounded-full bg-orange-400 shadow-[0_0_8px_#fb923c]" />
                         BADAN PUSAT STATISTIK
                     </span>
@@ -95,19 +97,9 @@ export default function PortalHero({ portal }) {
                     </div>
 
                     <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
-                        <Link
-                            href="/login"
-                            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-r from-orange-500 to-amber-500 px-5 py-3 text-sm font-bold text-white shadow-[0_10px_25px_rgba(249,115,22,0.35)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-95 sm:px-6 sm:py-3.5"
-                        >
-                            <span>Masuk SIMANTU</span>
-                            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                <path d="M5 12h14M13 5l7 7-7 7" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
-                        </Link>
-
                         <a
                             href="#applications"
-                            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full border border-sky-400/30 bg-sky-500/15 px-5 py-3 text-sm font-semibold text-sky-100 transition-all duration-200 hover:-translate-y-0.5 hover:bg-sky-500/25 hover:text-white active:scale-95 sm:px-6 sm:py-3.5"
+                            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-r from-orange-500 to-amber-500 px-6 py-3 text-sm font-bold text-white shadow-[0_10px_25px_rgba(249,115,22,0.35)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-95 sm:px-7 sm:py-3.5"
                         >
                             <span>Jelajahi Aplikasi</span>
                             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
