@@ -82,16 +82,16 @@ export default function PortalHero({ portal }) {
             </div>
 
             <div className="relative z-[3] mx-auto -mt-10 max-w-7xl px-4 pb-10 sm:-mt-12 sm:px-6 sm:pb-12 lg:px-8">
-                <div className="flex flex-col justify-between gap-5 rounded-2xl border border-white/10 bg-[#0f172a]/95 p-5 shadow-[0_20px_50px_rgba(0,0,0,0.5)] backdrop-blur-md sm:rounded-3xl sm:p-6 lg:flex-row lg:items-center lg:gap-8 lg:px-8 lg:py-6">
+                <div className="flex flex-col justify-between gap-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_20px_50px_rgba(0,0,0,0.35)] sm:rounded-3xl sm:p-6 lg:flex-row lg:items-center lg:gap-8 lg:px-8 lg:py-6">
                     <div className="max-w-2xl">
-                        <span className="mb-1.5 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-orange-400 sm:text-xs">
-                            <span className="h-1.5 w-1.5 rounded-full bg-orange-400 shadow-[0_0_8px_#fb923c]" />
+                        <span className="mb-1.5 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-orange-600 sm:text-xs">
+                            <span className="h-1.5 w-1.5 rounded-full bg-orange-500 shadow-[0_0_8px_#f97316]" />
                             PORTAL APLIKASI &amp; LAYANAN
                         </span>
-                        <h2 className="m-0 mb-1.5 text-[clamp(1.25rem,2.4vw,1.8rem)] font-bold leading-tight text-white">
+                        <h2 className="m-0 mb-1.5 text-[clamp(1.25rem,2.4vw,1.8rem)] font-bold leading-tight text-slate-900">
                             Terhubung lebih mudah, dalam satu tempat.
                         </h2>
-                        <p className="m-0 text-xs leading-relaxed text-slate-300 sm:text-sm">
+                        <p className="m-0 text-xs leading-relaxed text-slate-600 sm:text-sm">
                             {portal?.description}
                         </p>
                     </div>
