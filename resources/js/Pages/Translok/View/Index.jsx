@@ -39,7 +39,7 @@ const dateLabel = value => {
 
 const fieldClass = 'w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-600 focus:ring-1 focus:ring-blue-600';
 
-export default function Index({ details = [], items = [], tahun, bulan }) {
+export default function Index({ rows = [], details = [], items = [], tahun, bulan }) {
     const [search, setSearch] = useState('');
     const [sortBy, setSortBy] = useState('default');
     const [jumpNo, setJumpNo] = useState('');
@@ -63,10 +63,11 @@ export default function Index({ details = [], items = [], tahun, bulan }) {
     }, []);
 
     const sourceRows = useMemo(() => {
+        if (Array.isArray(rows) && rows.length > 0) return rows;
         if (Array.isArray(details) && details.length > 0) return details;
         if (Array.isArray(items) && items.length > 0) return items;
         return [];
-    }, [details, items]);
+    }, [rows, details, items]);
 
     const filtered = useMemo(() => {
         const keyword = search.trim().toLowerCase();
