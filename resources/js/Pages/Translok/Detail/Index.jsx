@@ -9,7 +9,6 @@ import {
     AlertTriangle,
     RefreshCcw,
     Columns3,
-    Info,
 } from 'lucide-react';
 
 const months = [
@@ -30,15 +29,6 @@ const dateText = value => value
     ? new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', {
         day: '2-digit',
         month: 'short',
-        year: 'numeric',
-    })
-    : '-';
-
-const dateIndoFull = value => value
-    ? new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', {
-        weekday: 'long',
-        day: '2-digit',
-        month: 'long',
         year: 'numeric',
     })
     : '-';
@@ -84,7 +74,6 @@ export default function Index({
     const [bookingDate, setBookingDate] = useState('');
     const [loadError, setLoadError] = useState('');
     const [hoveredDate, setHoveredDate] = useState(null);
-    const [holidayPopup, setHolidayPopup] = useState(null);
     const [cancelItem, setCancelItem] = useState(null);
     const [cancelError, setCancelError] = useState('');
     const [cancelBusy, setCancelBusy] = useState(false);
@@ -228,7 +217,6 @@ export default function Index({
 
     const showModal = item => {
         setSelectedId(item.id);
-        setHolidayPopup(null);
         setHoveredDate(null);
         setLoadError('');
         refresh(item.id);
@@ -239,7 +227,6 @@ export default function Index({
 
         setSelectedId(null);
         setAvailability([]);
-        setHolidayPopup(null);
         setHoveredDate(null);
         setLoadError('');
     };
@@ -258,17 +245,11 @@ export default function Index({
         if (hoveredDate === iso) setHoveredDate(null);
     };
 
-    const chooseDate = (date, holidayInfo) => {
-        if (holidayInfo) {
-            setHolidayPopup({ iso: date, ...holidayInfo });
+    const chooseDate = (date, canSelect) => {
+        if (!canSelect || !selected || bookingDate) {
             return;
         }
 
-        if (!selected || bookingDate || remaining <= 0) {
-            return;
-        }
-
-        setHolidayPopup(null);
         setLoadError('');
         setBookingDate(date);
 
@@ -611,8 +592,14 @@ export default function Index({
                                         const colIndex = idx % 7;
 
                                         const avail = dateLookup.get(iso);
-                                        const infoLibur = liburMap.get(iso);
-                                        const infoOff = offMap.get(iso);
+                                        const infoLibur = liburMap.get(iso) || (avail?.libur ? {
+                                            label: 'Libur Nasional',
+                                            reason: avail.libur_reason || 'Libur Nasional',
+                                        } : null);
+                                        const infoOff = offMap.get(iso) || (avail?.off ? {
+                                            label: 'Tanggal OFF (Kebijakan Internal)',
+                                            reason: avail.off_reason || 'Tanggal OFF',
+                                        } : null);
 
                                         let holidayInfo = null;
                                         if (infoLibur) {
@@ -630,27 +617,38 @@ export default function Index({
                                         const isRed = Boolean(holidayInfo);
                                         const inPeriod = iso >= selected.tanggal_mulai && iso <= selected.tanggal_selesai;
                                         const isTaken = Boolean(avail?.taken);
+                                        const isUnavailableByRule = !loading && dateLookup.size > 0 && !avail;
                                         const isBooking = bookingDate === iso;
-                                        const isHovered = hoveredDate === iso && holidayInfo;
+                                        const isHovered = hoveredDate === iso && inPeriod && holidayInfo;
 
-                                        const canSelect = !loading && !bookingDate && inPeriod && !isRed && !isTaken && remaining > 0;
+                                        const canSelect = Boolean(
+                                            !loading &&
+                                            !bookingDate &&
+                                            inPeriod &&
+                                            !isRed &&
+                                            !isTaken &&
+                                            !isUnavailableByRule &&
+                                            remaining > 0
+                                        );
 
                                         let btnStyle = 'border-slate-200 bg-white text-slate-800 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700';
                                         if (isBooking) {
                                             btnStyle = 'border-blue-600 bg-blue-600 font-bold text-white shadow-sm';
+                                        } else if (!inPeriod) {
+                                            btnStyle = isToday
+                                                ? 'cursor-not-allowed border-slate-900 bg-slate-900 font-bold text-slate-400 opacity-60'
+                                                : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300';
                                         } else if (isToday && isRed) {
-                                            btnStyle = 'border-slate-900 bg-slate-900 font-bold text-rose-300 ring-1 ring-slate-900';
-                                        } else if (isToday && isTaken) {
-                                            btnStyle = 'cursor-not-allowed border-slate-900 bg-slate-900 font-bold text-slate-300 line-through';
+                                            btnStyle = 'cursor-not-allowed border-slate-900 bg-slate-900 font-bold text-rose-300';
+                                        } else if (isToday && (isTaken || isUnavailableByRule)) {
+                                            btnStyle = 'cursor-not-allowed border-slate-900 bg-slate-900 font-bold text-slate-400 line-through';
                                         } else if (isToday) {
                                             btnStyle = canSelect
                                                 ? 'border-slate-900 bg-slate-900 font-bold text-white shadow-sm hover:bg-slate-800'
                                                 : 'cursor-not-allowed border-slate-900 bg-slate-900 font-bold text-white opacity-90';
                                         } else if (isRed) {
-                                            btnStyle = 'border-rose-200 bg-rose-50/70 font-semibold text-rose-600 hover:bg-rose-100';
-                                        } else if (!inPeriod) {
-                                            btnStyle = 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300';
-                                        } else if (isTaken) {
+                                            btnStyle = 'cursor-not-allowed border-rose-200 bg-rose-50/70 font-semibold text-rose-500';
+                                        } else if (isTaken || isUnavailableByRule) {
                                             btnStyle = 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 line-through';
                                         }
 
@@ -664,13 +662,13 @@ export default function Index({
                                             <div
                                                 key={iso}
                                                 className="relative"
-                                                onMouseEnter={() => handleDayHoverStart(iso, holidayInfo)}
+                                                onMouseEnter={() => inPeriod && handleDayHoverStart(iso, holidayInfo)}
                                                 onMouseLeave={() => handleDayHoverEnd(iso)}
                                             >
                                                 <button
                                                     type="button"
-                                                    disabled={!canSelect && !isRed}
-                                                    onClick={() => chooseDate(iso, holidayInfo)}
+                                                    disabled={!canSelect}
+                                                    onClick={() => chooseDate(iso, canSelect)}
                                                     title={isToday ? 'Hari Ini' : undefined}
                                                     className={`flex h-8 w-full items-center justify-center rounded-md border text-xs transition ${btnStyle}`}
                                                 >
@@ -687,27 +685,6 @@ export default function Index({
                                         );
                                     })}
                                 </div>
-
-                                {holidayPopup && (
-                                    <div className="mt-2.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-2 text-xs text-rose-900">
-                                        <div className="flex items-start justify-between gap-2">
-                                            <div className="flex items-start gap-2">
-                                                <Info size={14} className="mt-0.5 shrink-0 text-rose-600" />
-                                                <div>
-                                                    <p className="font-bold text-rose-800">{holidayPopup.label}</p>
-                                                    <p className="text-[11px] text-rose-700">{dateIndoFull(holidayPopup.iso)} · {holidayPopup.reason}</p>
-                                                </div>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => setHolidayPopup(null)}
-                                                className="rounded p-0.5 text-rose-500 hover:bg-rose-100"
-                                            >
-                                                <X size={13} />
-                                            </button>
-                                        </div>
-                                    </div>
-                                )}
 
                                 <div className="mt-2.5 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
                                     <span className="inline-flex items-center gap-1.5">

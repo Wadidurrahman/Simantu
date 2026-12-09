@@ -7,6 +7,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -108,8 +109,22 @@ class TranslokDetailController extends Controller
             ];
         });
 
+        $tanggalOff = Schema::hasTable('tb_translok_tgl_off')
+            ? DB::table('tb_translok_tgl_off')
+                ->whereBetween('tanggal', [$awalBulan, $akhirBulan])
+                ->get(['tanggal', 'keterangan'])
+            : collect();
+
+        $liburNasional = Schema::hasTable('tb_libur_nasional')
+            ? DB::table('tb_libur_nasional')
+                ->whereBetween('tanggal', [$awalBulan, $akhirBulan])
+                ->get(['tanggal', 'keterangan'])
+            : collect();
+
         return Inertia::render('Translok/Detail/Index', [
             'alokasi' => $items,
+            'liburNasional' => $liburNasional,
+            'tanggalOff' => $tanggalOff,
             'tahun' => $tahun,
             'bulan' => sprintf('%02d', $bulan),
             'canManage' => $this->bolehMengelola($request),
@@ -145,9 +160,17 @@ class TranslokDetailController extends Controller
                 ->pluck('d.tanggal')
                 ->flip();
 
-            $offDates = DB::table('tb_translok_tgl_off')
-                ->whereBetween('tanggal', [$first, $last])
-                ->pluck('keterangan', 'tanggal');
+            $offDates = Schema::hasTable('tb_translok_tgl_off')
+                ? DB::table('tb_translok_tgl_off')
+                    ->whereBetween('tanggal', [$first, $last])
+                    ->pluck('keterangan', 'tanggal')
+                : collect();
+
+            $liburDates = Schema::hasTable('tb_libur_nasional')
+                ? DB::table('tb_libur_nasional')
+                    ->whereBetween('tanggal', [$first, $last])
+                    ->pluck('keterangan', 'tanggal')
+                : collect();
 
             for ($day = Carbon::parse($first); $day->toDateString() <= $last; $day->addDay()) {
                 $date = $day->toDateString();
@@ -157,12 +180,15 @@ class TranslokDetailController extends Controller
                 }
 
                 $isOff = $offDates->has($date);
+                $isLibur = $liburDates->has($date);
 
                 $dates[] = [
                     'date' => $date,
                     'taken' => $takenDates->has($date) || ($androidTask !== null),
                     'off' => $isOff,
                     'off_reason' => $isOff ? $offDates->get($date) : null,
+                    'libur' => $isLibur,
+                    'libur_reason' => $isLibur ? $liburDates->get($date) : null,
                     'android_blocked' => $androidTask !== null,
                     'android_reason' => $androidTask,
                 ];
@@ -217,14 +243,28 @@ class TranslokDetailController extends Controller
                 ]);
             }
 
-            $tglOff = DB::table('tb_translok_tgl_off')
-                ->where('tanggal', $data['tanggal'])
-                ->value('keterangan');
+            if (Schema::hasTable('tb_libur_nasional')) {
+                $tglLibur = DB::table('tb_libur_nasional')
+                    ->where('tanggal', $data['tanggal'])
+                    ->value('keterangan');
 
-            if ($tglOff !== null) {
-                throw ValidationException::withMessages([
-                    'tanggal' => "Tanggal ini ditetapkan sebagai Tanggal OFF ({$tglOff}).",
-                ]);
+                if ($tglLibur !== null) {
+                    throw ValidationException::withMessages([
+                        'tanggal' => "Tanggal ini merupakan Libur Nasional ({$tglLibur}).",
+                    ]);
+                }
+            }
+
+            if (Schema::hasTable('tb_translok_tgl_off')) {
+                $tglOff = DB::table('tb_translok_tgl_off')
+                    ->where('tanggal', $data['tanggal'])
+                    ->value('keterangan');
+
+                if ($tglOff !== null) {
+                    throw ValidationException::withMessages([
+                        'tanggal' => "Tanggal ini ditetapkan sebagai Tanggal OFF ({$tglOff}).",
+                    ]);
+                }
             }
 
             $cekDetail = DB::table('tb_translok_detail as d')
