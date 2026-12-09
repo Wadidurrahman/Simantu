@@ -18,6 +18,7 @@ use App\Http\Controllers\TimController;
 use App\Http\Controllers\TranslokAlokasiController;
 use App\Http\Controllers\TranslokDetailController;
 use App\Http\Controllers\TranslokMasterController;
+use App\Http\Controllers\MitraPortalController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function (\Illuminate\Http\Request $request) {
@@ -66,8 +67,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/rekap-mitra', [MitraKemitraanController::class, 'rekapMitra'])->name('rekap-mitra');
             Route::get('/rekap-kegiatan', [MitraKemitraanController::class, 'rekapKegiatan'])->name('rekap-kegiatan');
 
-            Route::redirect('/tugas', '/mitra/kemitraan')->name('tugas');
-            Route::redirect('/honor', '/mitra/rekap-mitra')->name('honor');
+            Route::get('/tugas', [MitraPortalController::class, 'tugas'])->name('tugas');
+            Route::get('/honor', [MitraPortalController::class, 'honor'])->name('honor');
 
             Route::post('/kemitraan/{id}/unlock-bast', [MitraKemitraanController::class, 'unlockBast'])->name('kemitraan.unlock-bast');
             Route::post('/kemitraan/tandai-dibayar', [MitraKemitraanController::class, 'tandaiDibayar'])->name('kemitraan.tandai-dibayar');

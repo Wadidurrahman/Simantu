@@ -23,19 +23,7 @@ class DashboardController extends Controller
         $pengguna = $request->user();
 
         if ($pengguna->role === 'mitra') {
-            return Inertia::render('Dashboard', [
-                'tahun' => $tahun,
-                'kpi' => [
-                    'kegiatan_aktif' => 0,
-                    'kegiatan_baru_bulan_ini' => 0,
-                    'translok_berjalan' => 0,
-                    'translok_pending' => 0,
-                    'realisasi_honor' => 0,
-                    'mitra_terlibat' => 0,
-                ],
-                'kegiatanTerkini' => [],
-                'serapanAnggaran' => [],
-            ]);
+            return $this->dashboardMitra($pengguna, $tahun);
         }
 
         $timIds = $this->daftarTimPengguna($pengguna, $tahun);
@@ -58,6 +46,126 @@ class DashboardController extends Controller
                     'label' => 'Nilai Pagu Translok Dialokasikan',
                     'persentase' => $translok['persentase'],
                     'color' => 'amber',
+                ],
+            ],
+        ]);
+    }
+
+    private function dashboardMitra(object $pengguna, int $tahun): Response
+    {
+        $tahunString = (string) $tahun;
+        $bulanIni = now('Asia/Jakarta')->month;
+
+        $mitra = DB::table('tb_mitra')
+            ->where(function ($query) use ($pengguna) {
+                $query->where('user_id', $pengguna->id);
+                if (!empty($pengguna->email)) {
+                    $query->orWhere('email', $pengguna->email);
+                }
+            })
+            ->first();
+
+        if (!$mitra) {
+            return Inertia::render('Dashboard', [
+                'tahun' => $tahun,
+                'kpi' => [
+                    'kegiatan_aktif' => 0,
+                    'kegiatan_baru_bulan_ini' => 0,
+                    'translok_berjalan' => 0,
+                    'translok_pending' => 0,
+                    'realisasi_honor' => 0,
+                    'mitra_terlibat' => 0,
+                ],
+                'kegiatanTerkini' => [],
+                'serapanAnggaran' => [],
+            ]);
+        }
+
+        $baseQuery = DB::table('tb_kegiatan_petugas as kp')
+            ->join('tb_kegiatan_translok as k', 'k.id', '=', 'kp.kegiatan_id')
+            ->leftJoin('tb_tim as t', 't.id', '=', 'k.tim_id')
+            ->where('kp.mitra_id', $mitra->id)
+            ->where('kp.tahun', $tahunString)
+            ->where('kp.status', '!=', 'dibatalkan');
+
+        $totalKegiatan = (clone $baseQuery)->count();
+        $kegiatanBulanIni = (clone $baseQuery)->where('kp.bulan', $bulanIni)->count();
+        $sudahBast = (clone $baseQuery)->whereNotNull('kp.no_bast')->count();
+        $menungguBast = (clone $baseQuery)->whereNull('kp.no_bast')->count();
+
+        $totalHonor = (float) (clone $baseQuery)->sum('kp.jml_hr');
+        $honorDibayar = (float) (clone $baseQuery)->where('kp.status', 'dibayar')->sum('kp.jml_hr');
+        $persenDibayar = $this->persentase($honorDibayar, $totalHonor);
+
+        $kegiatanTerkini = (clone $baseQuery)
+            ->orderByDesc('kp.bulan')
+            ->orderByDesc('kp.id')
+            ->limit(30)
+            ->get([
+                'kp.id',
+                'kp.bulan',
+                'kp.vol',
+                'kp.satuan',
+                'kp.status',
+                'kp.no_bast',
+                'k.kd_giat',
+                'k.ur_giat',
+                'k.tanggal_selesai',
+                't.nama_tim',
+            ])
+            ->map(function ($row) {
+                $namaBulan = Carbon::createFromDate(null, (int) $row->bulan, 1)
+                    ->locale('id')
+                    ->translatedFormat('F');
+
+                $statusLabel = match (true) {
+                    $row->status === 'dibayar' => 'Dibayar',
+                    !empty($row->no_bast) => 'BAST Terbit',
+                    default => 'Berjalan',
+                };
+
+                $statusColor = match (true) {
+                    $row->status === 'dibayar' => 'emerald',
+                    !empty($row->no_bast) => 'blue',
+                    default => 'amber',
+                };
+
+                return [
+                    'id' => $row->id,
+                    'nama' => "[{$row->kd_giat}] {$row->ur_giat} ({$row->vol} {$row->satuan})",
+                    'tim' => $row->nama_tim ?? '',
+                    'tenggat' => $row->tanggal_selesai
+                        ? Carbon::parse($row->tanggal_selesai)->locale('id')->translatedFormat('d F Y')
+                        : "Bulan {$namaBulan}",
+                    'status' => $statusLabel,
+                    'status_color' => $statusColor,
+                ];
+            })
+            ->all();
+
+        return Inertia::render('Dashboard', [
+            'tahun' => $tahun,
+            'kpi' => [
+                'kegiatan_aktif' => $totalKegiatan,
+                'kegiatan_baru_bulan_ini' => $kegiatanBulanIni,
+                'translok_berjalan' => $sudahBast,
+                'translok_pending' => $menungguBast,
+                'realisasi_honor' => $persenDibayar,
+                'mitra_terlibat' => 1,
+            ],
+            'kegiatanTerkini' => $kegiatanTerkini,
+            'serapanAnggaran' => [
+                [
+                    'id' => 1,
+                    'label' => 'Honorarium Dibayar dari Total Penugasan',
+                    'persentase' => $persenDibayar,
+                    'color' => 'emerald',
+                ],
+                [
+                    'id' => 2,
+                    'label' => 'Kelengkapan BAST Kegiatan',
+                    'persentase' => $this->persentase((float) $sudahBast, (float) $totalKegiatan),
+                    'color' => 'blue',
                 ],
             ],
         ]);
