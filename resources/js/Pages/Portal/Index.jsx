@@ -191,7 +191,6 @@ export default function Index({ portal = {}, applications = [], categories = [],
             <Head title={portal.title}>
                 <meta name="description" content={portal.description} />
                 <link rel="preload" as="image" href="/gedung-cutout.webp" />
-                <link rel="preload" as="image" href="/Baliho.webp" />
                 <link rel="preload" as="image" href="/logoBPS.webp" />
             </Head>
 

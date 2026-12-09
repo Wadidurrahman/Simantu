@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from '@inertiajs/react';
 
 function DummyBuilding() {
@@ -31,149 +31,29 @@ function DummyBuilding() {
     );
 }
 
-function DummyEmployees() {
-    return (
-        <svg viewBox="0 0 1200 390" className="h-full w-full object-cover" aria-hidden="true">
-            <g fill="#0f172a" opacity="0.9">
-                <circle cx="300" cy="200" r="50" />
-                <path d="M220 380 Q300 270 380 380 Z" />
-                <circle cx="450" cy="180" r="55" />
-                <path d="M360 380 Q450 240 540 380 Z" />
-                <circle cx="600" cy="160" r="60" />
-                <path d="M500 380 Q600 220 700 380 Z" />
-                <circle cx="750" cy="180" r="55" />
-                <path d="M660 380 Q750 240 840 380 Z" />
-                <circle cx="900" cy="200" r="50" />
-                <path d="M820 380 Q900 270 980 380 Z" />
-            </g>
-        </svg>
-    );
-}
-
 export default function PortalHero({ portal }) {
-    const sectionRef = useRef(null);
     const hero = portal?.hero ?? {};
-
     const heroImage = hero.image || '/gedung-cutout.webp';
-    const heroForeground = hero.foreground || '/Baliho.webp';
-
     const [backgroundFailed, setBackgroundFailed] = useState(false);
-    const [foregroundFailed, setForegroundFailed] = useState(false);
 
     useEffect(() => {
         setBackgroundFailed(false);
     }, [heroImage]);
 
-    useEffect(() => {
-        setForegroundFailed(false);
-    }, [heroForeground]);
-
-    useEffect(() => {
-        const section = sectionRef.current;
-        if (!section) return;
-
-        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-        let frameId = 0;
-        let isVisible = true;
-        let currentScroll = 0;
-
-        const applyStyles = (scrollVal, heightVal) => {
-            const isMobile = window.innerWidth < 768;
-            const factor = isMobile ? 0.45 : 1;
-            const progress = Math.min(Math.max(scrollVal / Math.max(heightVal, 1), 0), 1);
-
-            const bgY = scrollVal * 0.2 * factor;
-            const bgScale = 1 + progress * 0.04;
-
-            const titleY = scrollVal * 0.34 * factor;
-            const titleOpacity = Math.max(0, 1 - progress * 1.75);
-
-            const fgY = -scrollVal * 0.12 * factor;
-            const fgScale = 1 + progress * 0.03;
-
-            section.style.setProperty('--bg-y', `${bgY.toFixed(2)}px`);
-            section.style.setProperty('--bg-scale', bgScale.toFixed(4));
-            section.style.setProperty('--title-y', `${titleY.toFixed(2)}px`);
-            section.style.setProperty('--title-opacity', titleOpacity.toFixed(3));
-            section.style.setProperty('--fg-y', `${fgY.toFixed(2)}px`);
-            section.style.setProperty('--fg-scale', fgScale.toFixed(4));
-        };
-
-        const tick = () => {
-            frameId = 0;
-
-            if (reducedMotion.matches) {
-                currentScroll = 0;
-                applyStyles(0, 1);
-                return;
-            }
-
-            const rect = section.getBoundingClientRect();
-            const targetScroll = Math.max(0, -rect.top);
-            const diff = targetScroll - currentScroll;
-
-            if (Math.abs(diff) > 0.2) {
-                currentScroll += diff * 0.16;
-                applyStyles(currentScroll, rect.height);
-                if (isVisible) frameId = window.requestAnimationFrame(tick);
-            } else {
-                currentScroll = targetScroll;
-                applyStyles(currentScroll, rect.height);
-            }
-        };
-
-        const requestTick = () => {
-            if (!frameId) frameId = window.requestAnimationFrame(tick);
-        };
-
-        const onScroll = () => {
-            if (isVisible) requestTick();
-        };
-
-        const observer = new IntersectionObserver(
-            ([entry]) => {
-                isVisible = entry.isIntersecting;
-                if (isVisible) requestTick();
-            },
-            { threshold: 0 }
-        );
-
-        observer.observe(section);
-        window.addEventListener('scroll', onScroll, { passive: true });
-        window.addEventListener('resize', requestTick);
-        reducedMotion.addEventListener('change', requestTick);
-
-        requestTick();
-
-        return () => {
-            observer.disconnect();
-            if (frameId) window.cancelAnimationFrame(frameId);
-            window.removeEventListener('scroll', onScroll);
-            window.removeEventListener('resize', requestTick);
-            reducedMotion.removeEventListener('change', requestTick);
-        };
-    }, []);
-
     return (
         <section
             id="portal-hero"
-            ref={sectionRef}
             className="relative w-full overflow-hidden bg-[#08101e] text-white"
             aria-labelledby="portal-heading"
         >
-            <div className="relative flex h-[62svh] min-h-[410px] max-h-[820px] w-full flex-col items-center overflow-hidden sm:h-[74svh] sm:min-h-[520px] lg:h-[86svh] lg:min-h-[660px]">
-                <div
-                    className="pointer-events-none absolute inset-0 z-[1] h-full w-full will-change-transform"
-                    style={{
-                        transform: 'translate3d(0, var(--bg-y, 0px), 0) scale(var(--bg-scale, 1))',
-                    }}
-                >
+            <div className="relative flex min-h-[340px] w-full flex-col items-center justify-center overflow-hidden pb-16 pt-28 sm:min-h-[400px] sm:pb-20 sm:pt-32 lg:min-h-[440px]">
+                <div className="pointer-events-none absolute inset-0 z-[1] h-full w-full">
                     {heroImage && !backgroundFailed ? (
                         <img
                             src={heroImage}
                             alt={hero.alt || 'Gedung BPS Kota Probolinggo'}
-                            className="h-full w-full object-cover object-[center_14%] sm:object-[center_18%]"
-                            fetchpriority="high"
+                            className="h-full w-full object-cover object-[center_22%]"
+                            fetchPriority="high"
                             loading="eager"
                             decoding="async"
                             onError={() => setBackgroundFailed(true)}
@@ -182,63 +62,31 @@ export default function PortalHero({ portal }) {
                         <DummyBuilding />
                     )}
 
-                    <div className="absolute inset-0 bg-gradient-to-b from-white/30 via-sky-900/10 to-[#08101e]/75" />
-                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_45%,rgba(8,16,30,0.45)_100%)]" />
+                    <div className="absolute inset-0 bg-gradient-to-b from-[#08101e]/75 via-[#08101e]/60 to-[#08101e]" />
                 </div>
 
-                <div
-                    className="pointer-events-none relative z-[2] flex w-full max-w-6xl flex-col items-center px-4 pt-[88px] text-center will-change-transform sm:px-6 sm:pt-[104px] lg:pt-[118px]"
-                    style={{
-                        transform: 'translate3d(0, var(--title-y, 0px), 0)',
-                        opacity: 'var(--title-opacity, 1)',
-                    }}
-                >
-                    <div>
-                        <span className="mb-2 inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/95 px-3.5 py-1 text-[10px] font-extrabold uppercase tracking-[0.26em] text-slate-900 shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-md sm:mb-3 sm:px-4 sm:py-1.5 sm:text-xs">
-                            <span className="h-2 w-2 rounded-full bg-orange-500 shadow-[0_0_8px_#f97316]" />
-                            BADAN PUSAT STATISTIK
-                        </span>
-                        <h1
-                            id="portal-heading"
-                            className="m-0 bg-gradient-to-b from-white via-white to-sky-100 bg-clip-text text-[clamp(1.65rem,5vw,4.35rem)] font-black leading-none tracking-[0.04em] text-transparent drop-shadow-[0_6px_24px_rgba(8,16,30,0.75)]"
-                        >
-                            KOTA PROBOLINGGO
-                        </h1>
-                    </div>
+                <div className="relative z-[2] flex w-full max-w-5xl flex-col items-center px-4 text-center sm:px-6">
+                    <span className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.24em] text-orange-300 backdrop-blur-md sm:px-4 sm:py-1.5 sm:text-xs">
+                        <span className="h-2 w-2 rounded-full bg-orange-400 shadow-[0_0_8px_#fb923c]" />
+                        BADAN PUSAT STATISTIK
+                    </span>
+                    <h1
+                        id="portal-heading"
+                        className="m-0 bg-gradient-to-b from-white via-white to-sky-100 bg-clip-text text-[clamp(1.75rem,4.5vw,3.75rem)] font-black leading-tight tracking-[0.04em] text-transparent drop-shadow-[0_4px_20px_rgba(8,16,30,0.8)]"
+                    >
+                        KOTA PROBOLINGGO
+                    </h1>
                 </div>
-
-                <div
-                    className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] flex h-full items-end justify-center will-change-transform"
-                    style={{
-                        transform: 'translate3d(0, var(--fg-y, 0px), 0) scale(var(--fg-scale, 1))',
-                    }}
-                >
-                    {heroForeground && !foregroundFailed ? (
-                        <img
-                            src={heroForeground}
-                            alt={hero.foreground_alt || 'Pegawai BPS Kota Probolinggo'}
-                            className="-mb-4 h-auto max-h-[88%] w-[130%] max-w-[850px] object-contain object-bottom filter drop-shadow-[0_-6px_14px_rgba(0,0,0,0.25)] sm:-mb-6 sm:max-h-[91%] sm:w-[125%] sm:max-w-[1100px] md:max-h-[93%] md:w-[118%] md:max-w-[1350px] lg:-mb-8 lg:max-h-[95%] lg:w-[112%] lg:max-w-[1550px] xl:max-w-[1650px]"
-                            fetchpriority="high"
-                            loading="eager"
-                            decoding="async"
-                            onError={() => setForegroundFailed(true)}
-                        />
-                    ) : (
-                        <DummyEmployees />
-                    )}
-                </div>
-
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[4] h-16 bg-gradient-to-t from-[#08101e] via-[#08101e]/75 to-transparent sm:h-24" />
             </div>
 
-            <div className="relative z-[5] mx-auto -mt-8 max-w-7xl px-4 pb-12 sm:-mt-12 sm:px-6 sm:pb-14 lg:-mt-16 lg:px-8">
-                <div className="flex flex-col justify-between gap-5 rounded-2xl border border-white/10 bg-[#0f172a]/95 p-4 shadow-[0_20px_50px_rgba(0,0,0,0.55)] backdrop-blur-md sm:rounded-3xl sm:p-6 lg:flex-row lg:items-center lg:gap-8 lg:px-8 lg:py-6">
+            <div className="relative z-[3] mx-auto -mt-10 max-w-7xl px-4 pb-10 sm:-mt-12 sm:px-6 sm:pb-12 lg:px-8">
+                <div className="flex flex-col justify-between gap-5 rounded-2xl border border-white/10 bg-[#0f172a]/95 p-5 shadow-[0_20px_50px_rgba(0,0,0,0.5)] backdrop-blur-md sm:rounded-3xl sm:p-6 lg:flex-row lg:items-center lg:gap-8 lg:px-8 lg:py-6">
                     <div className="max-w-2xl">
                         <span className="mb-1.5 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-orange-400 sm:text-xs">
                             <span className="h-1.5 w-1.5 rounded-full bg-orange-400 shadow-[0_0_8px_#fb923c]" />
                             PORTAL APLIKASI &amp; LAYANAN
                         </span>
-                        <h2 className="m-0 mb-1.5 text-[clamp(1.25rem,2.4vw,1.85rem)] font-bold leading-tight text-white">
+                        <h2 className="m-0 mb-1.5 text-[clamp(1.25rem,2.4vw,1.8rem)] font-bold leading-tight text-white">
                             Terhubung lebih mudah, dalam satu tempat.
                         </h2>
                         <p className="m-0 text-xs leading-relaxed text-slate-300 sm:text-sm">

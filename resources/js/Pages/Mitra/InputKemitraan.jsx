@@ -4,7 +4,7 @@ import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
 import ConfirmModal from '@/Components/ConfirmModal';
 import {
     Plus, Copy, Search, Columns3, Download, Printer, FileSpreadsheet,
-    FileText, Edit3, Trash2, FileCheck2, X, ChevronDown
+    FileText, Edit3, Trash2, FileCheck2, X, ChevronDown, ArrowLeft
 } from 'lucide-react';
 
 const BULAN_OPTIONS = [
@@ -94,6 +94,8 @@ export default function InputKemitraan({
     const [editingItem, setEditingItem] = useState(null);
     const [openCopyModal, setOpenCopyModal] = useState(false);
     const [bastTarget, setBastTarget] = useState(null);
+    const [bastPreviewUrl, setBastPreviewUrl] = useState('');
+    const bastIframeRef = useRef(null);
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [deleting, setDeleting] = useState(false);
     const [petugasSearch, setPetugasSearch] = useState('');
@@ -367,6 +369,7 @@ export default function InputKemitraan({
         const infoTgl = getInfoTanggalIndonesia(defaultTglBast);
         const timRow = timList.find((t) => Number(t.id) === Number(row.tim_id || filters.tim_id));
 
+        setBastPreviewUrl('');
         setBastTarget(row);
         bastForm.setData({
             hari: infoTgl.hari,
@@ -381,6 +384,11 @@ export default function InputKemitraan({
         });
     };
 
+    const closeBastModal = () => {
+        setBastPreviewUrl('');
+        setBastTarget(null);
+    };
+
     const handleChangeTglBast = (value) => {
         const infoTgl = getInfoTanggalIndonesia(value);
         bastForm.setData((prev) => ({
@@ -391,21 +399,40 @@ export default function InputKemitraan({
         }));
     };
 
-    const openBastOutput = (format = 'html') => {
-        if (!bastTarget) return;
+    const buildBastUrl = (format = 'html') => {
+        if (!bastTarget) return '';
         const params = new URLSearchParams({
             ...Object.fromEntries(Object.entries(bastForm.data).map(([k, v]) => [k, v ?? ''])),
             jenis: 'bast',
             mode: 'bulanan',
             format,
         }).toString();
-        window.open(`${route('bast.cetak', bastTarget.id)}?${params}`, '_blank', 'noopener,noreferrer');
-        setBastTarget(null);
+        return `${route('bast.cetak', bastTarget.id)}?${params}`;
     };
 
-    const submitBastDownload = (e) => {
+    const handleOpenBastPreview = (e) => {
         e.preventDefault();
-        openBastOutput('html');
+        const url = buildBastUrl('html');
+        if (url) setBastPreviewUrl(url);
+    };
+
+    const handleDownloadBastDocx = () => {
+        const url = buildBastUrl('docx');
+        if (!url) return;
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = '';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+    };
+
+    const handlePrintBastIframe = () => {
+        const win = bastIframeRef.current?.contentWindow;
+        if (win) {
+            win.focus();
+            win.print();
+        }
     };
 
     const filteredPetugasOptions = useMemo(() => {
@@ -970,7 +997,7 @@ export default function InputKemitraan({
                 </div>
             )}
 
-            {bastTarget && (
+            {bastTarget && !bastPreviewUrl && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
                     <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-5 shadow-xl">
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -978,12 +1005,12 @@ export default function InputKemitraan({
                                 <h2 className="text-sm font-semibold text-slate-900">Cetak / Unduh BAST Bulanan</h2>
                                 <p className="text-xs text-slate-500">{bastTarget.nama_petugas} • Bulan {namaBulan} {tahun}</p>
                             </div>
-                            <button type="button" onClick={() => setBastTarget(null)} className="text-slate-400 hover:text-slate-700">
+                            <button type="button" onClick={closeBastModal} className="text-slate-400 hover:text-slate-700">
                                 <X className="h-4 w-4" />
                             </button>
                         </div>
 
-                        <form onSubmit={submitBastDownload} className="mt-4 space-y-3">
+                        <form onSubmit={handleOpenBastPreview} className="mt-4 space-y-3">
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
                                     <label className="mb-1 block text-xs font-medium text-slate-700">Nomor SPT (Opsional)</label>
@@ -1027,12 +1054,12 @@ export default function InputKemitraan({
                             </div>
 
                             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
-                                <button type="button" onClick={() => setBastTarget(null)} className="rounded-md border border-slate-300 px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                                <button type="button" onClick={closeBastModal} className="rounded-md border border-slate-300 px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
                                     Batal
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => openBastOutput('docx')}
+                                    onClick={handleDownloadBastDocx}
                                     className="inline-flex items-center gap-1.5 rounded-md border border-blue-600 bg-white px-3.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50"
                                 >
                                     <FileText className="h-3.5 w-3.5" />
@@ -1047,6 +1074,65 @@ export default function InputKemitraan({
                                 </button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {bastTarget && bastPreviewUrl && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-5">
+                    <div className="flex h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xl">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+                            <div className="flex items-center gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setBastPreviewUrl('')}
+                                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                                >
+                                    <ArrowLeft className="h-3.5 w-3.5" />
+                                    <span>Ubah Data</span>
+                                </button>
+                                <div>
+                                    <h2 className="text-xs font-semibold text-slate-900">Preview BAST — {bastTarget.nama_petugas}</h2>
+                                    <p className="text-[11px] text-slate-500">Bulan {namaBulan} {tahun}</p>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={handleDownloadBastDocx}
+                                    className="inline-flex items-center gap-1.5 rounded-md border border-blue-600 bg-white px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50"
+                                >
+                                    <FileText className="h-3.5 w-3.5" />
+                                    <span>Unduh Word (.docx)</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handlePrintBastIframe}
+                                    className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                                >
+                                    <Printer className="h-3.5 w-3.5" />
+                                    <span>Print / Simpan PDF</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={closeBastModal}
+                                    className="rounded-md p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                                    title="Tutup"
+                                >
+                                    <X className="h-4 w-4" />
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="flex-1 bg-slate-200/70 p-2 sm:p-4">
+                            <iframe
+                                ref={bastIframeRef}
+                                src={bastPreviewUrl}
+                                title="Preview BAST"
+                                className="h-full w-full rounded border border-slate-300 bg-white shadow-sm"
+                            />
+                        </div>
                     </div>
                 </div>
             )}
