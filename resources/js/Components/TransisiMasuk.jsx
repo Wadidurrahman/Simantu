@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { router } from '@inertiajs/react';
 import lottie from 'lottie-web';
-import loadingBpsAnimation from '@/assets/loading-bps.json';
+import koprodaSplashAnimation from '@/assets/KOPRODA_splash_5s_loop_HD_60fps.json';
 
 export const EVENT_TRANSISI_MASUK = 'simantu:transisi-masuk';
 
@@ -12,7 +12,7 @@ export const mulaiTransisiMasuk = (detail) => {
     }
 };
 
-function LottiePlayer({ animationData, className }) {
+function LottiePlayer({ animationData, className, speed = 1.5 }) {
     const containerRef = useRef(null);
 
     useEffect(() => {
@@ -26,8 +26,10 @@ function LottiePlayer({ animationData, className }) {
             animationData,
         });
 
+        anim.setSpeed(speed);
+
         return () => anim.destroy();
-    }, [animationData]);
+    }, [animationData, speed]);
 
     return <div ref={containerRef} className={className} />;
 }
@@ -75,7 +77,7 @@ export default function TransisiMasuk() {
                         setTahap('diam');
                         setKotak(null);
                     }, 420);
-                }, 260);
+                }, 480);
                 return 'melebar';
             });
         });
@@ -137,11 +139,12 @@ export default function TransisiMasuk() {
             >
                 <div className="flex flex-col items-center px-6 text-center">
                     <LottiePlayer
-                        animationData={loadingBpsAnimation}
-                        className="h-36 w-36 sm:h-44 sm:w-44"
+                        animationData={koprodaSplashAnimation}
+                        speed={1.6}
+                        className="h-44 w-36 sm:h-52 sm:w-44"
                     />
 
-                    <h3 className="-mt-1 text-lg font-black tracking-tight text-slate-900">SIMANTU</h3>
+                    <h3 className="-mt-3 text-lg font-black tracking-tight text-slate-900">SIMANTU</h3>
 
                     <p className="mt-1.5 text-sm font-medium tracking-tight text-slate-600">
                         Memuat data Tahun Anggaran {tahun}...
