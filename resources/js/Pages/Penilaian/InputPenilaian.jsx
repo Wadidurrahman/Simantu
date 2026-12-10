@@ -97,7 +97,7 @@ export default function InputPenilaian({
                 const s = parseFloat(diperbarui.nilai_kerjasama);
                 diperbarui.rata_rata =
                     !Number.isNaN(d) && !Number.isNaN(k) && !Number.isNaN(s)
-                        ? Number(((d * 0.2) + (k * 0.6) + (s * 0.2))).toFixed(2)
+                        ? Number((d * 0.2) + (k * 0.6) + (s * 0.2)).toFixed(2)
                         : null;
                 return diperbarui;
             })
@@ -257,10 +257,10 @@ export default function InputPenilaian({
                                 <tr className="text-[11px] font-semibold uppercase tracking-wider text-slate-700" style={{ height: TINGGI_HEADER }}>
                                     <th className={`${thHeader} w-12 px-3 text-center`}>No</th>
                                     <th className={`${thHeader} px-3`}>{isPimpinan ? 'Nama Ketua Tim & Tim Kerja' : 'Nama Anggota Tim'}</th>
-                                    <th className={`${thHeader} w-28 px-2 text-center`}>Disiplin</th>
-                                    <th className={`${thHeader} w-28 px-2 text-center`}>Kinerja</th>
-                                    <th className={`${thHeader} w-28 px-2 text-center`}>Kerja Sama</th>
-                                    <th className={`${thHeader} w-36 px-3 text-center`}>Rata-Rata & Predikat</th>
+                                    <th className={`${thHeader} w-28 px-2 text-center`}>Disiplin (20%)</th>
+                                    <th className={`${thHeader} w-28 px-2 text-center`}>Kinerja (60%)</th>
+                                    <th className={`${thHeader} w-28 px-2 text-center`}>Kerja Sama (20%)</th>
+                                    <th className={`${thHeader} w-36 px-3 text-center`}>Nilai Akhir & Predikat</th>
                                     <th className={`${thHeader} w-48 px-3`}>Catatan</th>
                                     <th className={`${thHeader} w-32 px-3 text-center`}>Aksi</th>
                                 </tr>
