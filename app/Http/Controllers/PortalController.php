@@ -54,12 +54,14 @@ class PortalController extends Controller
 
         $banners = [
             [
-                'id' => 'agenda-strategis',
-                'badge' => "AGENDA STRATEGIS {$year}",
-                'title' => 'Kesiapan Operasional & Pengelolaan Mitra Statistik',
-                'description' => 'Pastikan seluruh penugasan mitra, realisasi kegiatan, dan dokumen BAST terinput tepat waktu melalui SIMANTU.',
-                'actionLabel' => 'Masuk ke SIMANTU',
-                'actionUrl' => '/login',
+                'label' => 'APLIKASI MOBILE ANDROID',
+                'title' => 'Akses Data Statistik Lebih Mudah Lewat KOPRODA',
+                'description' => 'Dapatkan ragam indikator strategis, publikasi, dan infografis resmi BPS Kota Probolinggo langsung dalam genggaman Anda.',
+                'button' => 'Google Play Store',
+                'url' => 'https://play.google.com/store/apps/details?id=id.go.bps.probolinggokota.koproda',
+                'image' => '/portal-logos/koproda-mockup.webp',
+                'image_alt' => 'Tampilan Aplikasi Android KOPRODA BPS Kota Probolinggo',
+                'is_mockup' => true,
             ],
         ];
 
