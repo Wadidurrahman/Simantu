@@ -17,10 +17,16 @@ class PortalAplikasiController extends Controller
     private function authorizeSuperAdmin(Request $request): void
     {
         $user = $request->user();
-        $role = strtolower(trim((string) ($user?->effective_role ?? $user?->role ?? $user?->role_name ?? '')));
+        $roles = array_filter([
+            strtolower(trim((string) ($user?->role ?? ''))),
+            strtolower(trim((string) ($user?->effective_role ?? ''))),
+            strtolower(trim((string) ($user?->role_name ?? ''))),
+        ]);
         $username = strtolower(trim((string) ($user?->username ?? '')));
 
-        $allowed = in_array($role, ['super_admin', 'superadmin', 'super admin'], true) || $username === 'superadmin';
+        $allowed = !empty(array_intersect($roles, ['super_admin', 'superadmin', 'super-admin', 'super admin']))
+            || $username === 'superadmin'
+            || (bool) ($user?->is_super_admin ?? false);
 
         abort_unless($allowed, 403, 'Akses khusus Super Admin.');
     }
@@ -80,7 +86,9 @@ class PortalAplikasiController extends Controller
 
     private function deleteStoredLogo(?string $logoUrl): void
     {
-        if (!$logoUrl) return;
+        if (!$logoUrl) {
+            return;
+        }
 
         $prefix = '/storage/portal-logos/';
         if (str_starts_with($logoUrl, $prefix)) {

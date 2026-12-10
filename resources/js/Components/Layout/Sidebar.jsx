@@ -146,7 +146,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
     const closeTimerRef = useRef(null);
 
     const canAccessItem = (item) => {
-        if (item.superAdminOnly && !isSuperAdmin) return false;
+        if (item.superAdminOnly) return isSuperAdmin;
         return item.roles.includes(userRole);
     };
 
