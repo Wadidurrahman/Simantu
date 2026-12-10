@@ -254,25 +254,24 @@ class MasterMitraController extends Controller
             $finalEmail = "{$username}_" . Str::random(4) . '@mitra.bps3574.local';
         }
 
-        $userColumns = Schema::getColumnListing('users');
         $payload = [
             'name' => $nama,
             'username' => $username,
             'email' => $finalEmail,
             'password' => Hash::make(self::DEFAULT_MITRA_PASSWORD),
             'role' => 'mitra',
+            'verifikasi_email' => 1,
+            'must_change_password' => 1,
             'created_at' => now('Asia/Jakarta'),
             'updated_at' => now('Asia/Jakarta'),
         ];
 
-        if (in_array('verifikasi_email', $userColumns, true)) {
-            $payload['verifikasi_email'] = 1;
-        }
+        $userColumns = array_map('strtolower', Schema::getColumnListing('users'));
         if (in_array('email_verified_at', $userColumns, true)) {
             $payload['email_verified_at'] = now('Asia/Jakarta');
         }
-        if (in_array('must_change_password', $userColumns, true)) {
-            $payload['must_change_password'] = true;
+        if (!in_array('verifikasi_email', $userColumns, true)) {
+            unset($payload['verifikasi_email']);
         }
 
         $newUserId = DB::table('users')->insertGetId($payload);
