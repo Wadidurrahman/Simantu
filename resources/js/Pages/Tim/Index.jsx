@@ -14,6 +14,7 @@ import {
     ChevronDown,
     Check,
     Users,
+    UserCheck,
 } from 'lucide-react';
 
 const ALL_COLUMNS = [
@@ -23,6 +24,13 @@ const ALL_COLUMNS = [
     { key: 'ketua_tim', label: 'Ketua Tim', defaultVisible: true },
     { key: 'anggota', label: 'Anggota Tim', defaultVisible: true },
 ];
+
+const getInitials = (name = '') => {
+    const parts = String(name).trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return '?';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+};
 
 function NamaTimCombobox({ value, onChange, options = [], placeholder, fieldClass }) {
     const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -123,6 +131,88 @@ function NamaTimCombobox({ value, onChange, options = [], placeholder, fieldClas
     );
 }
 
+function AnggotaCell({ anggotaList = [], namaTim = '' }) {
+    const [expanded, setExpanded] = useState(false);
+    const wrapRef = useRef(null);
+
+    useEffect(() => {
+        if (!expanded) return;
+        const onOutside = (e) => {
+            if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+                setExpanded(false);
+            }
+        };
+        document.addEventListener('mousedown', onOutside);
+        return () => document.removeEventListener('mousedown', onOutside);
+    }, [expanded]);
+
+    if (anggotaList.length === 0) {
+        return (
+            <span className="inline-flex items-center rounded-md border border-amber-200/80 bg-amber-50/80 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                Belum ada anggota
+            </span>
+        );
+    }
+
+    const preview = anggotaList.slice(0, 2);
+    const sisa = anggotaList.length - preview.length;
+
+    return (
+        <div ref={wrapRef} className="relative flex flex-wrap items-center gap-1.5">
+            {preview.map((a) => (
+                <span
+                    key={a.id}
+                    title={a.nip ? `${a.name} (${a.nip})` : a.name}
+                    className="inline-flex max-w-[165px] items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                >
+                    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[9px] font-bold text-blue-700">
+                        {getInitials(a.name)}
+                    </span>
+                    <span className="truncate">{a.name}</span>
+                </span>
+            ))}
+
+            {sisa > 0 && (
+                <button
+                    type="button"
+                    onClick={() => setExpanded((prev) => !prev)}
+                    className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 transition hover:bg-blue-100"
+                >
+                    <span>+{sisa} lainnya</span>
+                </button>
+            )}
+
+            {expanded && (
+                <div className="absolute left-0 top-full z-40 mt-1.5 w-64 rounded-lg border border-slate-200 bg-white p-2.5 shadow-xl">
+                    <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-1.5">
+                        <span className="truncate text-[11px] font-semibold text-slate-800">
+                            Anggota {namaTim} ({anggotaList.length})
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => setExpanded(false)}
+                            className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                        >
+                            <X size={12} />
+                        </button>
+                    </div>
+                    <ul className="max-h-48 divide-y divide-slate-100 overflow-y-auto">
+                        {anggotaList.map((a, i) => (
+                            <li key={a.id} className="flex items-center gap-2 py-1.5 text-[11px]">
+                                <span className="w-4 shrink-0 font-mono text-[10px] text-slate-400">{i + 1}.</span>
+                                <div className="min-w-0">
+                                    <p className="truncate font-semibold text-slate-800">{a.name}</p>
+                                    {a.nip && <p className="font-mono text-[10px] text-slate-500">{a.nip}</p>}
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+        </div>
+    );
+}
+
 export default function Index({
     teams = [],
     daftarNamaTim = [],
@@ -137,6 +227,7 @@ export default function Index({
     const [highlightedId, setHighlightedId] = useState(null);
     const toolbarRef = useRef(null);
     const rowRefs = useRef({});
+    const memberListRef = useRef(null);
 
     const [visibleCols, setVisibleCols] = useState(() =>
         Object.fromEntries(ALL_COLUMNS.map((c) => [c.key, c.defaultVisible]))
@@ -279,6 +370,9 @@ export default function Index({
                 ? team.anggota_ids.map((id) => Number(id))
                 : []
         );
+        if (memberListRef.current) {
+            memberListRef.current.scrollTop = 0;
+        }
     };
 
     const closeMemberModal = () => {
@@ -294,13 +388,33 @@ export default function Index({
         return pegawai.filter((p) => Number(p.id) !== ketuaId);
     }, [pegawai, memberTeam]);
 
-    const filteredCandidates = useMemo(() => {
+    // Urutkan yang sudah terpilih di antrian paling atas, lalu urut nama
+    const sortedAndFilteredCandidates = useMemo(() => {
         const keyword = memberSearch.trim().toLowerCase();
-        if (!keyword) return candidatePegawai;
-        return candidatePegawai.filter((p) =>
-            [p.name, p.nip].some((v) => String(v ?? '').toLowerCase().includes(keyword))
-        );
-    }, [candidatePegawai, memberSearch]);
+        const matched = keyword
+            ? candidatePegawai.filter((p) =>
+                [p.name, p.nip].some((v) => String(v ?? '').toLowerCase().includes(keyword))
+            )
+            : candidatePegawai;
+
+        const selectedSet = new Set(selectedMembers);
+        const terpilih = [];
+        const belumTerpilih = [];
+
+        for (const p of matched) {
+            if (selectedSet.has(Number(p.id))) {
+                terpilih.push(p);
+            } else {
+                belumTerpilih.push(p);
+            }
+        }
+
+        return {
+            terpilih,
+            belumTerpilih,
+            all: [...terpilih, ...belumTerpilih],
+        };
+    }, [candidatePegawai, memberSearch, selectedMembers]);
 
     const toggleMember = (pegawaiId) => {
         const idNum = Number(pegawaiId);
@@ -310,7 +424,7 @@ export default function Index({
     };
 
     const selectAllFiltered = () => {
-        const filteredIds = filteredCandidates.map((p) => Number(p.id));
+        const filteredIds = sortedAndFilteredCandidates.all.map((p) => Number(p.id));
         setSelectedMembers((prev) => Array.from(new Set([...prev, ...filteredIds])));
     };
 
@@ -344,6 +458,39 @@ export default function Index({
 
     const fieldClass = 'h-8 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-600 focus:ring-1 focus:ring-blue-600';
     const labelClass = 'mb-1 block text-xs font-semibold text-slate-700';
+
+    const renderPegawaiRow = (p, checked) => (
+        <label
+            key={p.id}
+            className={`flex cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2 text-xs transition ${
+                checked
+                    ? 'bg-blue-50/80 ring-1 ring-inset ring-blue-200/80'
+                    : 'hover:bg-slate-50'
+            }`}
+        >
+            <div className="flex min-w-0 items-center gap-2.5">
+                <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleMember(p.id)}
+                    className="h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                />
+                <div className="min-w-0">
+                    <p className={`truncate font-semibold ${checked ? 'text-blue-950' : 'text-slate-800'}`}>
+                        {p.name}
+                    </p>
+                    <p className="font-mono text-[11px] text-slate-500">{p.nip || '-'}</p>
+                </div>
+            </div>
+
+            {checked && (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+                    <UserCheck size={11} />
+                    <span>Terpilih</span>
+                </span>
+            )}
+        </label>
+    );
 
     return (
         <AuthenticatedLayout>
@@ -451,7 +598,7 @@ export default function Index({
                     </div>
 
                     <div className="min-h-0 w-full flex-1 overflow-auto">
-                        <table className="w-full table-auto border-collapse text-left text-xs">
+                        <table className="w-full min-w-[740px] table-auto border-collapse text-left text-xs">
                             <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                                 <tr>
                                     <th className="w-12 px-3 py-2.5 text-center whitespace-nowrap">No</th>
@@ -460,7 +607,7 @@ export default function Index({
                                             {col.label}
                                         </th>
                                     ))}
-                                    {showActionColumn && <th className="w-40 px-3 py-2.5 text-center whitespace-nowrap">Aksi</th>}
+                                    {showActionColumn && <th className="w-44 px-3 py-2.5 text-center whitespace-nowrap">Aksi</th>}
                                 </tr>
                             </thead>
 
@@ -521,27 +668,10 @@ export default function Index({
                                                     if (col.key === 'anggota') {
                                                         return (
                                                             <td key={col.key} className="px-3 py-2.5">
-                                                                {jumlahAnggota === 0 ? (
-                                                                    <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
-                                                                        Belum ada anggota
-                                                                    </span>
-                                                                ) : (
-                                                                    <div className="flex flex-wrap items-center gap-1">
-                                                                        {anggotaList.slice(0, 2).map((a) => (
-                                                                            <span
-                                                                                key={a.id}
-                                                                                className="inline-flex rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
-                                                                            >
-                                                                                {a.name}
-                                                                            </span>
-                                                                        ))}
-                                                                        {jumlahAnggota > 2 && (
-                                                                            <span className="inline-flex rounded bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
-                                                                                +{jumlahAnggota - 2} lainnya
-                                                                            </span>
-                                                                        )}
-                                                                    </div>
-                                                                )}
+                                                                <AnggotaCell
+                                                                    anggotaList={anggotaList}
+                                                                    namaTim={item.nama_tim}
+                                                                />
                                                             </td>
                                                         );
                                                     }
@@ -556,7 +686,7 @@ export default function Index({
                                                                     type="button"
                                                                     onClick={() => openMemberModal(item)}
                                                                     title="Tambah / Kelola Anggota Tim"
-                                                                    className="inline-flex h-7 items-center gap-1 rounded-md border border-blue-200 bg-blue-50/80 px-2.5 text-[11px] font-semibold text-blue-700 transition hover:bg-blue-100"
+                                                                    className="inline-flex h-7 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50/80 px-2.5 text-[11px] font-semibold text-blue-700 transition hover:bg-blue-100"
                                                                 >
                                                                     <Users size={13} />
                                                                     <span>Anggota ({jumlahAnggota})</span>
@@ -571,7 +701,7 @@ export default function Index({
                                                                         type="button"
                                                                         onClick={() => openEdit(item)}
                                                                         title="Edit Tim"
-                                                                        className="rounded p-1 text-slate-600 hover:bg-slate-100"
+                                                                        className="rounded p-1.5 text-slate-600 hover:bg-slate-100"
                                                                     >
                                                                         <Pencil size={14} />
                                                                     </button>
@@ -579,7 +709,7 @@ export default function Index({
                                                                         type="button"
                                                                         onClick={() => { setDeleteError(''); setDeleting(item); }}
                                                                         title="Hapus Tim"
-                                                                        className="rounded p-1 text-rose-600 hover:bg-rose-50"
+                                                                        className="rounded p-1.5 text-rose-600 hover:bg-rose-50"
                                                                     >
                                                                         <Trash2 size={14} />
                                                                     </button>
@@ -690,15 +820,16 @@ export default function Index({
             )}
 
             {memberTeam && typeof document !== 'undefined' && createPortal(
-                <div className="fixed inset-0 z-[105] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
-                    <div className="flex max-h-[88vh] w-full max-w-lg flex-col rounded-lg border border-slate-200 bg-white shadow-xl">
-                        <div className="flex items-start justify-between border-b border-slate-200 px-5 py-3.5">
-                            <div>
-                                <h2 className="text-sm font-semibold text-slate-900">
+                <div className="fixed inset-0 z-[105] flex items-center justify-center bg-slate-950/50 p-3 sm:p-4 backdrop-blur-sm">
+                    <div className="flex max-h-[88vh] w-full max-w-lg flex-col rounded-xl border border-slate-200 bg-white shadow-2xl">
+                        <div className="flex items-start justify-between border-b border-slate-200 px-4 py-3.5 sm:px-5">
+                            <div className="min-w-0 pr-2">
+                                <h2 className="truncate text-sm font-semibold text-slate-900">
                                     Kelola Anggota Tim: {memberTeam.nama_tim}
                                 </h2>
                                 <p className="mt-0.5 text-xs text-slate-500">
-                                    Ketua Tim: <strong className="text-slate-700">{memberTeam.nama_ketua || '-'}</strong> · {selectedMembers.length} anggota dipilih
+                                    Ketua Tim: <strong className="text-slate-700">{memberTeam.nama_ketua || '-'}</strong> ·{' '}
+                                    <span className="font-semibold text-blue-700">{selectedMembers.length} anggota dipilih</span>
                                 </p>
                             </div>
                             <button
@@ -724,9 +855,9 @@ export default function Index({
                                     />
                                 </div>
 
-                                <div className="flex items-center justify-between text-[11px]">
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                                     <span className="text-slate-500">
-                                        Menampilkan {filteredCandidates.length} pegawai tersedia
+                                        {sortedAndFilteredCandidates.terpilih.length} terpilih · {sortedAndFilteredCandidates.belumTerpilih.length} lainnya
                                     </span>
                                     <div className="flex items-center gap-2">
                                         <button
@@ -754,38 +885,41 @@ export default function Index({
                                 )}
                             </div>
 
-                            <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto px-4 py-1">
-                                {filteredCandidates.length === 0 ? (
+                            <div ref={memberListRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:px-4">
+                                {sortedAndFilteredCandidates.all.length === 0 ? (
                                     <p className="py-8 text-center text-xs text-slate-400">
                                         Tidak ada pegawai yang sesuai pencarian.
                                     </p>
                                 ) : (
-                                    filteredCandidates.map((p) => {
-                                        const checked = selectedMembers.includes(Number(p.id));
-                                        return (
-                                            <label
-                                                key={p.id}
-                                                className={`flex cursor-pointer items-center gap-2.5 py-2.5 text-xs transition ${
-                                                    checked ? 'bg-blue-50/40' : 'hover:bg-slate-50'
-                                                }`}
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    checked={checked}
-                                                    onChange={() => toggleMember(p.id)}
-                                                    className="h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                                                />
-                                                <div className="min-w-0">
-                                                    <p className="truncate font-semibold text-slate-800">{p.name}</p>
-                                                    <p className="font-mono text-[11px] text-slate-500">{p.nip || '-'}</p>
+                                    <>
+                                        {sortedAndFilteredCandidates.terpilih.length > 0 && (
+                                            <div className="space-y-1">
+                                                <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-blue-700">
+                                                    Anggota Terpilih ({sortedAndFilteredCandidates.terpilih.length})
+                                                </p>
+                                                <div className="space-y-1">
+                                                    {sortedAndFilteredCandidates.terpilih.map((p) => renderPegawaiRow(p, true))}
                                                 </div>
-                                            </label>
-                                        );
-                                    })
+                                            </div>
+                                        )}
+
+                                        {sortedAndFilteredCandidates.belumTerpilih.length > 0 && (
+                                            <div className="space-y-1">
+                                                {sortedAndFilteredCandidates.terpilih.length > 0 && (
+                                                    <p className="px-1 pt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                                        Daftar Pegawai Lainnya ({sortedAndFilteredCandidates.belumTerpilih.length})
+                                                    </p>
+                                                )}
+                                                <div className="divide-y divide-slate-100">
+                                                    {sortedAndFilteredCandidates.belumTerpilih.map((p) => renderPegawaiRow(p, false))}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </>
                                 )}
                             </div>
 
-                            <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50/60 px-5 py-3">
+                            <div className="flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50/70 px-4 py-3 sm:px-5">
                                 <button
                                     type="button"
                                     disabled={memberSaving}
