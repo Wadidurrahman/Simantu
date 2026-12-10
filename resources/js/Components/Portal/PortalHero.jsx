@@ -32,7 +32,7 @@ function DummyBuilding() {
 
 export default function PortalHero({ portal }) {
     const hero = portal?.hero ?? {};
-    const heroImage = hero.image || '/gedung-cutout.webp';
+    const heroImage = hero.image || '/portal-logos/gedung-cutout.webp';
     const [backgroundFailed, setBackgroundFailed] = useState(false);
 
     useEffect(() => {

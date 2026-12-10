@@ -57,7 +57,7 @@ class DokumenMitraController extends Controller
 
         DB::transaction(function () use ($data, $tabel) {
             foreach ($data['alokasi_ids'] as $id) {
-                $payload = ['updated_at' => now()];
+                $payload = ['updated_at' => now('Asia/Jakarta')];
 
                 if (Schema::hasColumn($tabel, 'nomor_kontrak')) {
                     $payload['nomor_kontrak'] = $data['nomor_kontrak'] ?? null;
@@ -117,16 +117,24 @@ class DokumenMitraController extends Controller
         }
 
         if (!empty($simpanMetadata)) {
-            $simpanMetadata['updated_at'] = now();
-            $queryUpdate = DB::table($tabel)
-                ->where('tahun', $tahun)
-                ->where('bulan', $bulan);
+            $simpanMetadata['updated_at'] = now('Asia/Jakarta');
+            $queryUpdate = DB::table($tabel);
 
-            if (!empty($row->mitra_id)) {
-                $queryUpdate->where('mitra_id', $row->mitra_id);
-            } else {
-                $queryUpdate->where('user_id', $row->user_id);
+            if (Schema::hasColumn($tabel, 'tahun')) {
+                $queryUpdate->where('tahun', $tahun);
             }
+            if (Schema::hasColumn($tabel, 'bulan')) {
+                $queryUpdate->where('bulan', $bulan);
+            }
+
+            if (!empty($row->mitra_id) && Schema::hasColumn($tabel, 'mitra_id')) {
+                $queryUpdate->where('mitra_id', $row->mitra_id);
+            } elseif (!empty($row->user_id) && Schema::hasColumn($tabel, 'user_id')) {
+                $queryUpdate->where('user_id', $row->user_id);
+            } else {
+                $queryUpdate->where('id', $id_a);
+            }
+
             $queryUpdate->update($simpanMetadata);
         }
 
@@ -167,7 +175,7 @@ class DokumenMitraController extends Controller
             ? $templateKontrak
             : $templateBast;
 
-        abort_unless(file_exists($templateFile), 404, 'File template_bast.docx tidak ditemukan di storage/app/templates/.');
+        abort_unless(file_exists($templateFile), 404, 'File template dokumen (.docx) tidak ditemukan di storage/app/templates/.');
 
         $template = new TemplateProcessor($templateFile);
         $carbonTanggal = Carbon::parse($dokumen['tanggal_surat'])->locale('id');
@@ -237,7 +245,8 @@ class DokumenMitraController extends Controller
             ]);
         }
 
-        $namaFile = strtoupper($dokumen['jenis']) . '_' . preg_replace('/[^A-Za-z0-9]/', '_', $dokumen['mitra']['nama']) . '.docx';
+        $safeNama = trim((string) preg_replace('/[^A-Za-z0-9]+/', '_', $dokumen['mitra']['nama']), '_') ?: 'MITRA';
+        $namaFile = strtoupper($dokumen['jenis']) . '_' . $safeNama . '_' . now('Asia/Jakarta')->format('YmdHis') . '.docx';
         $outputPath = storage_path('app/' . $namaFile);
 
         $template->saveAs($outputPath);
@@ -333,15 +342,24 @@ class DokumenMitraController extends Controller
 
         $pengguna = $request->user();
         $tabelMaster = Schema::hasTable('tb_kegiatan_translok') ? 'tb_kegiatan_translok' : 'tb_honor_master';
+        if (!Schema::hasTable($tabelMaster)) {
+            return [];
+        }
+
         $tabelMitra = $this->tabelMasterMitra();
+        $hasMitraId = Schema::hasColumn($tabel, 'mitra_id');
+        $hasUserId = Schema::hasColumn($tabel, 'user_id');
 
         $query = DB::table($tabel . ' as a')
             ->join($tabelMaster . ' as m', 'm.id', '=', 'a.kegiatan_id')
-            ->leftJoin('users as u', 'u.id', '=', 'a.user_id')
             ->leftJoin('tb_tim as t', 't.id', '=', 'm.tim_id')
             ->leftJoin('users as kt', 'kt.id', '=', 't.ketua_id');
 
-        if ($tabelMitra) {
+        if ($hasUserId) {
+            $query->leftJoin('users as u', 'u.id', '=', 'a.user_id');
+        }
+
+        if ($tabelMitra && $hasMitraId) {
             $query->leftJoin($tabelMitra . ' as mt', 'mt.id', '=', 'a.mitra_id');
         }
 
@@ -351,7 +369,7 @@ class DokumenMitraController extends Controller
 
         if (Schema::hasColumn($tabel, 'tahun')) {
             $query->where('a.tahun', $tahun);
-        } else {
+        } elseif (Schema::hasColumn($tabelMaster, 'tahun')) {
             $query->where('m.tahun', (string) $tahun);
         }
 
@@ -363,6 +381,12 @@ class DokumenMitraController extends Controller
 
         if ($pengguna->role === 'ketua_tim') {
             $query->where('t.ketua_id', $pengguna->id);
+        } elseif ($pengguna->role === 'mitra') {
+            if ($tabelMitra && $hasMitraId && Schema::hasColumn($tabelMitra, 'user_id')) {
+                $query->where('mt.user_id', $pengguna->id);
+            } elseif ($hasUserId) {
+                $query->where('a.user_id', $pengguna->id);
+            }
         }
 
         $kolomNamaKegiatan = Schema::hasColumn($tabelMaster, 'ur_giat')
@@ -375,23 +399,24 @@ class DokumenMitraController extends Controller
 
         $kolomVol = Schema::hasColumn($tabel, 'vol') ? 'a.vol' : 'a.volume';
 
-        $kolomNamaMitra = $tabelMitra && Schema::hasColumn($tabelMitra, 'nama')
-            ? "COALESCE(mt.nama, u.name, 'Petugas')"
-            : ($tabelMitra && Schema::hasColumn($tabelMitra, 'nama_mitra')
-                ? "COALESCE(mt.nama_mitra, u.name, 'Petugas')"
-                : "COALESCE(u.name, 'Petugas')");
+        $kolomNamaMitra = ($tabelMitra && $hasMitraId && Schema::hasColumn($tabelMitra, 'nama'))
+            ? ($hasUserId ? "COALESCE(mt.nama, u.name, 'Petugas')" : "COALESCE(mt.nama, 'Petugas')")
+            : (($tabelMitra && $hasMitraId && Schema::hasColumn($tabelMitra, 'nama_mitra'))
+                ? ($hasUserId ? "COALESCE(mt.nama_mitra, u.name, 'Petugas')" : "COALESCE(mt.nama_mitra, 'Petugas')")
+                : ($hasUserId ? "COALESCE(u.name, 'Petugas')" : "'Petugas'"));
 
-        $kolomNik = ($tabelMitra && Schema::hasColumn($tabelMitra, 'nik'))
-            ? "COALESCE(mt.nik, mt.id_sobat, " . (Schema::hasColumn('users', 'nip') ? 'u.nip' : "'-'") . ", '-')"
-            : (($tabelMitra && Schema::hasColumn($tabelMitra, 'id_sobat'))
-                ? "COALESCE(mt.id_sobat, " . (Schema::hasColumn('users', 'nip') ? 'u.nip' : "'-'") . ", '-')"
-                : (Schema::hasColumn('users', 'nip') ? "COALESCE(u.nip, '-')" : "'-'"));
+        $nipUserExpr = ($hasUserId && Schema::hasColumn('users', 'nip')) ? 'u.nip' : "'-'";
+        $kolomNik = ($tabelMitra && $hasMitraId && Schema::hasColumn($tabelMitra, 'nik'))
+            ? "COALESCE(mt.nik, mt.id_sobat, {$nipUserExpr}, '-')"
+            : (($tabelMitra && $hasMitraId && Schema::hasColumn($tabelMitra, 'id_sobat'))
+                ? "COALESCE(mt.id_sobat, {$nipUserExpr}, '-')"
+                : "COALESCE({$nipUserExpr}, '-')");
 
-        $kolomAlamat = ($tabelMitra && Schema::hasColumn($tabelMitra, 'alamat'))
+        $kolomAlamat = ($tabelMitra && $hasMitraId && Schema::hasColumn($tabelMitra, 'alamat'))
             ? "COALESCE(mt.alamat, 'Kota Probolinggo')"
             : "'Kota Probolinggo'";
 
-        $kolomRekening = ($tabelMitra && Schema::hasColumn($tabelMitra, 'no_rekening'))
+        $kolomRekening = ($tabelMitra && $hasMitraId && Schema::hasColumn($tabelMitra, 'no_rekening'))
             ? "COALESCE(mt.no_rekening, '-')"
             : "'-'";
 
@@ -408,8 +433,8 @@ class DokumenMitraController extends Controller
             ->orderBy('m.' . $kolomNamaKegiatan)
             ->get([
                 'a.id',
-                Schema::hasColumn($tabel, 'mitra_id') ? 'a.mitra_id' : DB::raw('null as mitra_id'),
-                Schema::hasColumn($tabel, 'user_id') ? 'a.user_id' : DB::raw('null as user_id'),
+                $hasMitraId ? 'a.mitra_id' : DB::raw('null as mitra_id'),
+                $hasUserId ? 'a.user_id' : DB::raw('null as user_id'),
                 DB::raw("{$kolomVol} as volume"),
                 Schema::hasColumn($tabel, 'jobdesk') ? 'a.jobdesk' : (Schema::hasColumn($tabel, 'sebagai') ? 'a.sebagai as jobdesk' : DB::raw("'' as jobdesk")),
                 Schema::hasColumn($tabel, 'nomor_kontrak') ? 'a.nomor_kontrak' : DB::raw('null as nomor_kontrak'),

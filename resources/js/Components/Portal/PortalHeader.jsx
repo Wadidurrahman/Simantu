@@ -15,7 +15,7 @@ export default function PortalHeader({ portal }) {
     const [failedLogo, setFailedLogo] = useState(null);
 
     const isExpanded = scrolled || open;
-    const logoSrc = portal?.logo || '/logoBPS.webp';
+    const logoSrc = portal?.logo || '/portal-logos/logoBPS.webp';
 
     useEffect(() => {
         let frame = 0;

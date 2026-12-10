@@ -90,6 +90,8 @@ export default function InputKemitraan({
         Object.fromEntries(ALL_COLUMNS.map((c) => [c.key, c.defaultVisible]))
     );
 
+    const [selectedIds, setSelectedIds] = useState([]);
+
     const [openInputModal, setOpenInputModal] = useState(false);
     const [editingItem, setEditingItem] = useState(null);
     const [openCopyModal, setOpenCopyModal] = useState(false);
@@ -121,11 +123,16 @@ export default function InputKemitraan({
         if (searchOpen) searchInputRef.current?.focus();
     }, [searchOpen]);
 
+    useEffect(() => {
+        setSelectedIds((prev) => prev.filter((id) => items.some((item) => item.id === id)));
+    }, [items]);
+
     const togglePopover = (name) => {
         setActivePopover((prev) => (prev === name ? null : name));
     };
 
     const handleFilterChange = (key, value) => {
+        setSelectedIds([]);
         router.get(
             route('mitra.kemitraan.index'),
             {
@@ -148,6 +155,30 @@ export default function InputKemitraan({
                 .includes(q)
         );
     }, [items, search]);
+
+    const isAllRowsSelected =
+        filteredItems.length > 0 && filteredItems.every((row) => selectedIds.includes(row.id));
+
+    const toggleSelectAllRows = () => {
+        if (isAllRowsSelected) {
+            const visibleIds = new Set(filteredItems.map((r) => r.id));
+            setSelectedIds((prev) => prev.filter((id) => !visibleIds.has(id)));
+        } else {
+            const merged = new Set([...selectedIds, ...filteredItems.map((r) => r.id)]);
+            setSelectedIds(Array.from(merged));
+        }
+    };
+
+    const toggleSelectRow = (id) => {
+        setSelectedIds((prev) =>
+            prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+        );
+    };
+
+    const exportItems = useMemo(() => {
+        if (selectedIds.length === 0) return filteredItems;
+        return filteredItems.filter((row) => selectedIds.includes(row.id));
+    }, [filteredItems, selectedIds]);
 
     const activeColumns = useMemo(() => ALL_COLUMNS.filter((c) => visibleCols[c.key]), [visibleCols]);
     const isAllSelected = ALL_COLUMNS.every((c) => visibleCols[c.key]);
@@ -179,39 +210,39 @@ export default function InputKemitraan({
 
     const handleExportCSV = () => {
         setActivePopover(null);
-        if (!activeColumns.length) return;
+        if (!activeColumns.length || !exportItems.length) return;
         const headers = activeColumns.map((c) => `"${c.label}"`).join(',');
-        const rows = filteredItems.map((row, idx) =>
+        const rows = exportItems.map((row, idx) =>
             activeColumns.map((c) => `"${String(getExportCell(row, idx, c.key)).replace(/"/g, '""')}"`).join(',')
         );
         const csv = [headers, ...rows].join('\n');
         const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = `Kemitraan_${tahun}_Bln${bulan}.csv`;
+        link.download = `Kemitraan_${tahun}_Bln${bulan}${selectedIds.length > 0 ? `_Terpilih_${exportItems.length}` : ''}.csv`;
         link.click();
     };
 
     const handleExportExcel = () => {
         setActivePopover(null);
-        if (!activeColumns.length) return;
+        if (!activeColumns.length || !exportItems.length) return;
         const ths = activeColumns.map((c) => `<th style="background:#0f172a;color:#fff;padding:6px;border:1px solid #cbd5e1;">${c.label}</th>`).join('');
-        const trs = filteredItems.map((row, idx) =>
+        const trs = exportItems.map((row, idx) =>
             `<tr>${activeColumns.map((c) => `<td style="padding:6px;border:1px solid #cbd5e1;">${getExportCell(row, idx, c.key)}</td>`).join('')}</tr>`
         ).join('');
         const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></body></html>`;
         const blob = new Blob([html], { type: 'application/vnd.ms-excel' });
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = `Kemitraan_${tahun}_Bln${bulan}.xls`;
+        link.download = `Kemitraan_${tahun}_Bln${bulan}${selectedIds.length > 0 ? `_Terpilih_${exportItems.length}` : ''}.xls`;
         link.click();
     };
 
     const handlePrintTable = () => {
         setActivePopover(null);
-        if (!activeColumns.length) return;
+        if (!activeColumns.length || !exportItems.length) return;
         const ths = activeColumns.map((c) => `<th>${c.label}</th>`).join('');
-        const trs = filteredItems.map((row, idx) =>
+        const trs = exportItems.map((row, idx) =>
             `<tr>${activeColumns.map((c) => `<td>${c.key === 'jml_hr' || c.key === 'hr_satuan' ? formatRupiah(getExportCell(row, idx, c.key)) : getExportCell(row, idx, c.key)}</td>`).join('')}</tr>`
         ).join('');
         const win = window.open('', '_blank');
@@ -225,7 +256,7 @@ export default function InputKemitraan({
                 th { background: #f1f5f9; }
             </style></head><body>
             <h3>Daftar Kegiatan Mitra — BPS Kota Probolinggo</h3>
-            <p>Bulan: ${bulanLabel} ${tahun} ${selectedTim ? `• Tim: ${selectedTim.nama_tim}` : ''}</p>
+            <p>Bulan: ${bulanLabel} ${tahun} ${selectedTim ? `• Tim: ${selectedTim.nama_tim}` : ''} (${exportItems.length} petugas)</p>
             <table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>
             <script>window.onload = () => { window.print(); }</script>
             </body></html>
@@ -463,6 +494,19 @@ export default function InputKemitraan({
                         <p className="mt-0.5 text-xs text-slate-500">
                             Tahun {tahun} • {filteredItems.length} petugas • Total{' '}
                             <strong className="font-semibold text-slate-800">{formatRupiah(totalHonorFiltered)}</strong>
+                            {selectedIds.length > 0 && (
+                                <span className="ml-2 inline-flex items-center gap-1 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700">
+                                    {exportItems.length} dipilih
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedIds([])}
+                                        className="ml-0.5 text-blue-500 hover:text-blue-800"
+                                        title="Batal pilih semua"
+                                    >
+                                        <X className="h-3 w-3" />
+                                    </button>
+                                </span>
+                            )}
                         </p>
                     </div>
 
@@ -585,23 +629,29 @@ export default function InputKemitraan({
                                 type="button"
                                 onClick={() => togglePopover('export')}
                                 className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition ${
-                                    activePopover === 'export'
-                                        ? 'border-slate-400 bg-slate-100 text-slate-900'
-                                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                                    selectedIds.length > 0
+                                        ? 'border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100'
+                                        : activePopover === 'export'
+                                            ? 'border-slate-400 bg-slate-100 text-slate-900'
+                                            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                                 }`}
                             >
                                 <Download className="h-3.5 w-3.5" />
-                                <span>Export</span>
+                                <span>
+                                    {selectedIds.length > 0 ? `Export (${exportItems.length})` : 'Export'}
+                                </span>
                                 <ChevronDown className="h-3 w-3 text-slate-400" />
                             </button>
 
                             {activePopover === 'export' && (
                                 <div
-                                    style={{ width: '200px' }}
+                                    style={{ width: '220px' }}
                                     className="absolute right-0 z-40 mt-1.5 rounded-md border border-slate-200 bg-white py-1.5 shadow-lg"
                                 >
                                     <div className="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                                        Format ({activeColumns.length} Kolom)
+                                        {selectedIds.length > 0
+                                            ? `${exportItems.length} Baris Terpilih • ${activeColumns.length} Kolom`
+                                            : `Semua (${exportItems.length} Baris) • ${activeColumns.length} Kolom`}
                                     </div>
                                     <button
                                         type="button"
@@ -667,6 +717,16 @@ export default function InputKemitraan({
                     <table className="w-full border-collapse text-left text-xs">
                         <thead>
                             <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                                <th className="w-10 px-4 py-2.5">
+                                    <input
+                                        type="checkbox"
+                                        checked={isAllRowsSelected}
+                                        disabled={filteredItems.length === 0}
+                                        onChange={toggleSelectAllRows}
+                                        title="Pilih semua baris yang tampil"
+                                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 disabled:opacity-40"
+                                    />
+                                </th>
                                 {activeColumns.map((col) => (
                                     <th key={col.key} className="px-4 py-2.5 whitespace-nowrap">{col.label}</th>
                                 ))}
@@ -675,72 +735,89 @@ export default function InputKemitraan({
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {filteredItems.length > 0 ? (
-                                filteredItems.map((row, idx) => (
-                                    <tr key={row.id} className="transition-colors hover:bg-slate-50/80">
-                                        {activeColumns.map((col) => {
-                                            if (col.key === 'no') return <td key={col.key} className="px-4 py-2.5 text-slate-400">{idx + 1}</td>;
-                                            if (col.key === 'bulan') return <td key={col.key} className="px-4 py-2.5 text-slate-600">{String(row.bulan).padStart(2, '0')}</td>;
-                                            if (col.key === 'identitas') return <td key={col.key} className="px-4 py-2.5 font-mono text-[11px] text-slate-500">{row.kode_identitas}</td>;
-                                            if (col.key === 'nama') {
-                                                return (
-                                                    <td key={col.key} className="px-4 py-2.5">
-                                                        <span className="font-semibold text-slate-900">{row.nama_petugas}</span>
-                                                        <span className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${row.tipe_petugas === 'mitra' ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200' : 'bg-sky-50 text-sky-700 ring-1 ring-sky-200'}`}>
-                                                            {row.tipe_petugas}
-                                                        </span>
-                                                    </td>
-                                                );
-                                            }
-                                            if (col.key === 'asal') return <td key={col.key} className="px-4 py-2.5 text-slate-500">{row.asal_kecamatan || '-'}</td>;
-                                            if (col.key === 'kegiatan') {
-                                                return (
-                                                    <td key={col.key} className="px-4 py-2.5">
-                                                        <span className="font-mono text-[11px] font-semibold text-blue-700">[{row.kd_giat}]</span>{' '}
-                                                        <span className="text-slate-700">{row.ur_giat}</span>
-                                                    </td>
-                                                );
-                                            }
-                                            if (col.key === 'satuan') return <td key={col.key} className="px-4 py-2.5 text-slate-500">{row.satuan}</td>;
-                                            if (col.key === 'hr_satuan') return <td key={col.key} className="px-4 py-2.5 text-slate-600 whitespace-nowrap">{formatRupiah(row.hr_satuan)}</td>;
-                                            if (col.key === 'vol') return <td key={col.key} className="px-4 py-2.5 font-semibold text-slate-800">{row.vol}</td>;
-                                            if (col.key === 'jml_hr') return <td key={col.key} className="px-4 py-2.5 font-semibold text-slate-900 whitespace-nowrap">{formatRupiah(row.jml_hr)}</td>;
-                                            return null;
-                                        })}
+                                filteredItems.map((row, idx) => {
+                                    const isChecked = selectedIds.includes(row.id);
+                                    return (
+                                        <tr
+                                            key={row.id}
+                                            className={`transition-colors ${
+                                                isChecked ? 'bg-blue-50/50 hover:bg-blue-50/80' : 'hover:bg-slate-50/80'
+                                            }`}
+                                        >
+                                            <td className="w-10 px-4 py-2.5">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isChecked}
+                                                    onChange={() => toggleSelectRow(row.id)}
+                                                    aria-label={`Pilih ${row.nama_petugas}`}
+                                                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                                />
+                                            </td>
+                                            {activeColumns.map((col) => {
+                                                if (col.key === 'no') return <td key={col.key} className="px-4 py-2.5 text-slate-400">{idx + 1}</td>;
+                                                if (col.key === 'bulan') return <td key={col.key} className="px-4 py-2.5 text-slate-600">{String(row.bulan).padStart(2, '0')}</td>;
+                                                if (col.key === 'identitas') return <td key={col.key} className="px-4 py-2.5 font-mono text-[11px] text-slate-500">{row.kode_identitas}</td>;
+                                                if (col.key === 'nama') {
+                                                    return (
+                                                        <td key={col.key} className="px-4 py-2.5">
+                                                            <span className="font-semibold text-slate-900">{row.nama_petugas}</span>
+                                                            <span className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${row.tipe_petugas === 'mitra' ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200' : 'bg-sky-50 text-sky-700 ring-1 ring-sky-200'}`}>
+                                                                {row.tipe_petugas}
+                                                            </span>
+                                                        </td>
+                                                    );
+                                                }
+                                                if (col.key === 'asal') return <td key={col.key} className="px-4 py-2.5 text-slate-500">{row.asal_kecamatan || '-'}</td>;
+                                                if (col.key === 'kegiatan') {
+                                                    return (
+                                                        <td key={col.key} className="px-4 py-2.5">
+                                                            <span className="font-mono text-[11px] font-semibold text-blue-700">[{row.kd_giat}]</span>{' '}
+                                                            <span className="text-slate-700">{row.ur_giat}</span>
+                                                        </td>
+                                                    );
+                                                }
+                                                if (col.key === 'satuan') return <td key={col.key} className="px-4 py-2.5 text-slate-500">{row.satuan}</td>;
+                                                if (col.key === 'hr_satuan') return <td key={col.key} className="px-4 py-2.5 text-slate-600 whitespace-nowrap">{formatRupiah(row.hr_satuan)}</td>;
+                                                if (col.key === 'vol') return <td key={col.key} className="px-4 py-2.5 font-semibold text-slate-800">{row.vol}</td>;
+                                                if (col.key === 'jml_hr') return <td key={col.key} className="px-4 py-2.5 font-semibold text-slate-900 whitespace-nowrap">{formatRupiah(row.jml_hr)}</td>;
+                                                return null;
+                                            })}
 
-                                        <td className="px-4 py-2 text-right whitespace-nowrap">
-                                            <div className="inline-flex items-center gap-1">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => openBastModal(row)}
-                                                    className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
-                                                    title="Cetak / Unduh BAST Bulanan Petugas"
-                                                >
-                                                    <FileCheck2 className="h-3 w-3" />
-                                                    <span>{row.no_bast ? 'BAST ✓' : 'BAST'}</span>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => openEditModal(row)}
-                                                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-amber-600"
-                                                    title="Edit"
-                                                >
-                                                    <Edit3 className="h-3.5 w-3.5" />
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleDelete(row)}
-                                                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-rose-600"
-                                                    title="Hapus"
-                                                >
-                                                    <Trash2 className="h-3.5 w-3.5" />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))
+                                            <td className="px-4 py-2 text-right whitespace-nowrap">
+                                                <div className="inline-flex items-center gap-1">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openBastModal(row)}
+                                                        className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
+                                                        title="Cetak / Unduh BAST Bulanan Petugas"
+                                                    >
+                                                        <FileCheck2 className="h-3 w-3" />
+                                                        <span>{row.no_bast ? 'BAST ✓' : 'BAST'}</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openEditModal(row)}
+                                                        className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-amber-600"
+                                                        title="Edit"
+                                                    >
+                                                        <Edit3 className="h-3.5 w-3.5" />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleDelete(row)}
+                                                        className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-rose-600"
+                                                        title="Hapus"
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })
                             ) : (
                                 <tr>
-                                    <td colSpan={activeColumns.length + 1} className="px-4 py-12 text-center text-xs text-slate-500">
+                                    <td colSpan={activeColumns.length + 2} className="px-4 py-12 text-center text-xs text-slate-500">
                                         {hasTimSelected ? (
                                             <span>
                                                 Belum ada data penugasan untuk <strong>{selectedTim?.nama_tim}</strong> bulan <strong>{namaBulan}</strong>. Klik{' '}
