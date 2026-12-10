@@ -2,9 +2,20 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
 import KalenderTranslok from '@/Components/KalenderTranslok';
-import { Plus, Search, Pencil, Trash2, X, CalendarOff, AlertTriangle, RotateCcw, Columns3, SlidersHorizontal } from 'lucide-react';
+import {
+    Plus,
+    Search,
+    Pencil,
+    Trash2,
+    X,
+    CalendarOff,
+    AlertTriangle,
+    RotateCcw,
+    Columns3,
+    SlidersHorizontal,
+} from 'lucide-react';
 
-const bulanOptions = [
+const BULAN_OPTIONS = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
 ];
@@ -18,9 +29,17 @@ const ALL_COLUMNS = [
     { key: 'realisasi', label: 'Realisasi', defaultVisible: true },
 ];
 
-const number = value => new Intl.NumberFormat('id-ID').format(Number(value) || 0);
-const money = value => `Rp ${number(value)}`;
-const dateLabel = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
+const formatNumber = value => new Intl.NumberFormat('id-ID').format(Number(value) || 0);
+const formatMoney = value => `Rp ${formatNumber(value)}`;
+const formatDateLabel = value => (
+    value
+        ? new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+        })
+        : '-'
+);
 
 export default function Index({
     alokasi = [],
@@ -40,23 +59,30 @@ export default function Index({
     const [jumpNo, setJumpNo] = useState('');
     const [highlightedId, setHighlightedId] = useState(null);
     const [colOpen, setColOpen] = useState(false);
+
     const toolbarRef = useRef(null);
     const rowRefs = useRef({});
+    const highlightTimerRef = useRef(null);
 
     const [visibleCols, setVisibleCols] = useState(() =>
-        Object.fromEntries(ALL_COLUMNS.map(c => [c.key, c.defaultVisible]))
+        Object.fromEntries(ALL_COLUMNS.map(col => [col.key, col.defaultVisible]))
     );
 
-    const [open, setOpen] = useState(false);
+    const [openAlokasi, setOpenAlokasi] = useState(false);
     const [openTglOff, setOpenTglOff] = useState(false);
     const [openKuota, setOpenKuota] = useState(false);
-    const [editing, setEditing] = useState(null);
-    const [deleting, setDeleting] = useState(null);
+    const [editingId, setEditingId] = useState(null);
+    const [deletingItem, setDeletingItem] = useState(null);
     const [deleteProcessing, setDeleteProcessing] = useState(false);
     const [deleteError, setDeleteError] = useState('');
 
-    const { data, setData, post, put, processing, errors, clearErrors } = useForm({
-        bulan: String(bulan).padStart(2, '0'),
+    const bulanStr = String(bulan).padStart(2, '0');
+    const akhirHariBulan = new Date(Number(tahun), Number(bulan), 0).getDate();
+    const minBulanIni = `${tahun}-${bulanStr}-01`;
+    const maxBulanIni = `${tahun}-${bulanStr}-${String(akhirHariBulan).padStart(2, '0')}`;
+
+    const alokasiForm = useForm({
+        bulan: bulanStr,
         translok_master_id: '',
         pegawai_id: '',
         tanggal_mulai: '',
@@ -79,13 +105,16 @@ export default function Index({
     }, [batasKuotaBulanan]);
 
     useEffect(() => {
-        const handleClickOutside = e => {
-            if (toolbarRef.current && !toolbarRef.current.contains(e.target)) {
+        const handleClickOutside = event => {
+            if (toolbarRef.current && !toolbarRef.current.contains(event.target)) {
                 setColOpen(false);
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            window.clearTimeout(highlightTimerRef.current);
+        };
     }, []);
 
     const teams = useMemo(
@@ -93,15 +122,23 @@ export default function Index({
         [masters]
     );
 
-    const filtered = useMemo(() => {
-        const keyword = search.trim().toLowerCase();
+    const masterMap = useMemo(
+        () => new Map(masters.map(item => [Number(item.id), item])),
+        [masters]
+    );
 
+    const filteredAlokasi = useMemo(() => {
+        const keyword = search.trim().toLowerCase();
         return alokasi.filter(item => {
             const matchTim = !filterTim || item.tim === filterTim;
             const matchSearch = !keyword || [
-                item.nama, item.nip, item.uraian,
-                item.kd_translok, item.tim, item.penginput,
-            ].some(value => String(value ?? '').toLowerCase().includes(keyword));
+                item.nama,
+                item.nip,
+                item.uraian,
+                item.kd_translok,
+                item.tim,
+                item.penginput,
+            ].some(val => String(val ?? '').toLowerCase().includes(keyword));
 
             return matchTim && matchSearch;
         });
@@ -109,83 +146,86 @@ export default function Index({
 
     const jumpToNumber = rawNo => {
         const targetNo = Number(rawNo);
-        if (!targetNo || targetNo < 1 || targetNo > filtered.length) return;
-        const targetItem = filtered[targetNo - 1];
+        if (!targetNo || targetNo < 1 || targetNo > filteredAlokasi.length) return;
+
+        const targetItem = filteredAlokasi[targetNo - 1];
         if (!targetItem) return;
 
         setHighlightedId(targetItem.id);
-        const el = rowRefs.current[targetItem.id];
-        if (el) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-        window.clearTimeout(jumpToNumber._timer);
-        jumpToNumber._timer = window.setTimeout(() => {
+        rowRefs.current[targetItem.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+        window.clearTimeout(highlightTimerRef.current);
+        highlightTimerRef.current = window.setTimeout(() => {
             setHighlightedId(prev => (prev === targetItem.id ? null : prev));
         }, 1600);
     };
 
-    const handleJumpChange = e => {
-        const val = e.target.value.replace(/\D/g, '');
+    const handleJumpChange = event => {
+        const val = event.target.value.replace(/\D/g, '');
         setJumpNo(val);
-        if (val) {
-            jumpToNumber(val);
-        }
+        if (val) jumpToNumber(val);
     };
 
-    const handleJumpSubmit = e => {
-        e.preventDefault();
-        if (!jumpNo || filtered.length === 0) return;
-        const targetNo = Math.min(Math.max(1, Number(jumpNo)), filtered.length);
+    const handleJumpSubmit = event => {
+        event.preventDefault();
+        if (!jumpNo || filteredAlokasi.length === 0) return;
+        const targetNo = Math.min(Math.max(1, Number(jumpNo)), filteredAlokasi.length);
         setJumpNo(String(targetNo));
         jumpToNumber(targetNo);
     };
 
     const activeColumns = useMemo(
-        () => ALL_COLUMNS.filter(c => visibleCols[c.key]),
+        () => ALL_COLUMNS.filter(col => visibleCols[col.key]),
         [visibleCols]
     );
 
-    const isAllSelected = ALL_COLUMNS.every(c => visibleCols[c.key]);
+    const isAllColumnsSelected = ALL_COLUMNS.every(col => visibleCols[col.key]);
 
     const toggleAllColumns = () => {
-        const nextVal = !isAllSelected;
-        setVisibleCols(Object.fromEntries(ALL_COLUMNS.map(c => [c.key, nextVal])));
+        const nextVal = !isAllColumnsSelected;
+        setVisibleCols(Object.fromEntries(ALL_COLUMNS.map(col => [col.key, nextVal])));
     };
 
     const toggleColumn = key => {
         setVisibleCols(prev => ({ ...prev, [key]: !prev[key] }));
     };
 
-    const selectedMaster = masters.find(item => item.id === Number(data.translok_master_id));
-    const selectedPegawai = pegawai.find(item => item.id === Number(data.pegawai_id));
-    const current = editing ? alokasi.find(item => item.id === editing) : null;
+    const selectedMaster = masterMap.get(Number(alokasiForm.data.translok_master_id));
+    const selectedPegawai = pegawai.find(item => Number(item.id) === Number(alokasiForm.data.pegawai_id));
+    const editingItem = editingId ? alokasi.find(item => item.id === editingId) : null;
 
     const bentrokKegiatan = useMemo(() => {
-        if (!selectedPegawai || !data.tanggal_mulai || !data.tanggal_selesai) return null;
-        const jadwalList = Array.isArray(selectedPegawai.jadwal_kegiatan) ? selectedPegawai.jadwal_kegiatan : [];
+        const { tanggal_mulai, tanggal_selesai } = alokasiForm.data;
+        if (!selectedPegawai || !tanggal_mulai || !tanggal_selesai) return null;
 
-        return jadwalList.find(jadwal => {
-            if (!jadwal.tanggal_mulai || !jadwal.tanggal_selesai) return false;
-            return jadwal.tanggal_mulai <= data.tanggal_selesai && jadwal.tanggal_selesai >= data.tanggal_mulai;
-        }) || null;
-    }, [selectedPegawai, data.tanggal_mulai, data.tanggal_selesai]);
+        const jadwalList = Array.isArray(selectedPegawai.jadwal_kegiatan) ? selectedPegawai.jadwal_kegiatan : [];
+        return jadwalList.find(jadwal => (
+            jadwal.tanggal_mulai &&
+            jadwal.tanggal_selesai &&
+            jadwal.tanggal_mulai <= tanggal_selesai &&
+            jadwal.tanggal_selesai >= tanggal_mulai
+        )) || null;
+    }, [selectedPegawai, alokasiForm.data.tanggal_mulai, alokasiForm.data.tanggal_selesai]);
 
     const kuotaAktif = batasKuotaBulanan !== null && Number(batasKuotaBulanan) > 0;
 
-    const pegawaiVolume = alokasi
-        .filter(item => item.pegawai_id === Number(data.pegawai_id) && item.id !== editing)
-        .reduce((sum, item) => sum + Number(item.volume), 0);
+    const pegawaiVolume = useMemo(
+        () => alokasi
+            .filter(item => Number(item.pegawai_id) === Number(alokasiForm.data.pegawai_id) && item.id !== editingId)
+            .reduce((sum, item) => sum + Number(item.volume), 0),
+        [alokasi, alokasiForm.data.pegawai_id, editingId]
+    );
 
     const maxPegawai = kuotaAktif ? Math.max(0, Number(batasKuotaBulanan) - pegawaiVolume) : Infinity;
     const maxMaster = selectedMaster
-        ? Number(selectedMaster.sisa_volume) + Number(current?.volume || 0)
+        ? Number(selectedMaster.sisa_volume) + Number(editingItem?.volume || 0)
         : 0;
 
-    const openAdd = () => {
-        setEditing(null);
-        clearErrors();
-        setData({
-            bulan: String(bulan).padStart(2, '0'),
+    const openAddModal = () => {
+        setEditingId(null);
+        alokasiForm.clearErrors();
+        alokasiForm.setData({
+            bulan: bulanStr,
             translok_master_id: '',
             pegawai_id: '',
             tanggal_mulai: '',
@@ -193,14 +233,14 @@ export default function Index({
             volume: 1,
             catatan: '',
         });
-        setOpen(true);
+        setOpenAlokasi(true);
     };
 
-    const openEdit = item => {
-        setEditing(item.id);
-        clearErrors();
-        const itemBulan = item.tanggal_mulai ? item.tanggal_mulai.substring(5, 7) : String(bulan).padStart(2, '0');
-        setData({
+    const openEditModal = item => {
+        setEditingId(item.id);
+        alokasiForm.clearErrors();
+        const itemBulan = item.tanggal_mulai ? item.tanggal_mulai.substring(5, 7) : bulanStr;
+        alokasiForm.setData({
             bulan: itemBulan,
             translok_master_id: item.translok_master_id,
             pegawai_id: item.pegawai_id,
@@ -209,50 +249,50 @@ export default function Index({
             volume: item.volume,
             catatan: item.catatan || '',
         });
-        setOpen(true);
+        setOpenAlokasi(true);
     };
 
-    const close = () => {
-        if (processing) return;
-        setOpen(false);
-        setEditing(null);
-        clearErrors();
+    const closeAlokasiModal = () => {
+        if (alokasiForm.processing) return;
+        setOpenAlokasi(false);
+        setEditingId(null);
+        alokasiForm.clearErrors();
     };
 
-    const submit = event => {
+    const submitAlokasi = event => {
         event.preventDefault();
         if (bentrokKegiatan) return;
 
         const options = {
             preserveScroll: true,
             onSuccess: () => {
-                setOpen(false);
-                setEditing(null);
+                setOpenAlokasi(false);
+                setEditingId(null);
             },
         };
 
-        if (editing) {
-            put(route('translok.alokasi.update', editing), options);
+        if (editingId) {
+            alokasiForm.put(route('translok.alokasi.update', editingId), options);
         } else {
-            post(route('translok.alokasi.store'), options);
+            alokasiForm.post(route('translok.alokasi.store'), options);
         }
     };
 
-    const remove = () => {
-        if (!deleting || deleteProcessing) return;
+    const confirmDeleteAlokasi = () => {
+        if (!deletingItem || deleteProcessing) return;
 
         setDeleteProcessing(true);
         setDeleteError('');
 
-        router.delete(route('translok.alokasi.destroy', deleting.id), {
+        router.delete(route('translok.alokasi.destroy', deletingItem.id), {
             preserveScroll: true,
-            onSuccess: () => setDeleting(null),
+            onSuccess: () => setDeletingItem(null),
             onError: error => setDeleteError(Object.values(error).join(' ') || 'Gagal menghapus alokasi.'),
             onFinish: () => setDeleteProcessing(false),
         });
     };
 
-    const changeMonth = value => {
+    const handleMonthChange = value => {
         router.get(route('translok.alokasi.index'), { bulan: value }, {
             preserveState: true,
             preserveScroll: true,
@@ -263,20 +303,28 @@ export default function Index({
     const fieldClass = 'w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-600 focus:ring-1 focus:ring-blue-600 disabled:bg-slate-50 disabled:text-slate-500';
     const labelClass = 'mb-1 block text-xs font-semibold text-slate-700';
 
-    const bulanStr = String(bulan).padStart(2, '0');
-    const akhirHariBulan = new Date(Number(tahun), Number(bulan), 0).getDate();
-    const minBulanIni = `${tahun}-${bulanStr}-01`;
-    const maxBulanIni = `${tahun}-${bulanStr}-${String(akhirHariBulan).padStart(2, '0')}`;
+    const volumeInvalid = Number(alokasiForm.data.volume) > maxMaster || (kuotaAktif && Number(alokasiForm.data.volume) > maxPegawai);
+    const submitAlokasiDisabled = (
+        alokasiForm.processing ||
+        !selectedMaster ||
+        !alokasiForm.data.tanggal_mulai ||
+        !alokasiForm.data.tanggal_selesai ||
+        Boolean(bentrokKegiatan) ||
+        volumeInvalid
+    );
 
     return (
         <AuthenticatedLayout>
             <Head title={`Alokasi Translok ${tahun}`} />
 
             <div className="w-full max-w-full space-y-4 pb-6">
+                {/* Header Halaman */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
                         <h1 className="text-base font-semibold tracking-tight text-slate-900">Alokasi Translok</h1>
-                        <p className="mt-0.5 text-xs text-slate-500">Pengelolaan alokasi volume perjalanan dinas pegawai tahun {tahun}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                            Pengelolaan alokasi volume perjalanan dinas pegawai tahun {tahun}
+                        </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -317,7 +365,7 @@ export default function Index({
                         {canManage && (
                             <button
                                 type="button"
-                                onClick={openAdd}
+                                onClick={openAddModal}
                                 className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-blue-600 px-3.5 text-xs font-semibold text-white transition hover:bg-blue-700"
                             >
                                 <Plus size={14} />
@@ -327,8 +375,12 @@ export default function Index({
                     </div>
                 </div>
 
+                {/* Kontainer Tabel Utama */}
                 <div className="relative w-full rounded-lg border border-slate-200 bg-white shadow-sm">
-                    <div ref={toolbarRef} className="flex flex-col gap-2.5 border-b border-slate-200 p-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div
+                        ref={toolbarRef}
+                        className="flex flex-col gap-2.5 border-b border-slate-200 p-3 lg:flex-row lg:items-center lg:justify-between"
+                    >
                         <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-4">
                             <div className="relative sm:col-span-2">
                                 <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -342,11 +394,13 @@ export default function Index({
 
                             <select value={filterTim} onChange={event => setFilterTim(event.target.value)} className={fieldClass}>
                                 <option value="">Semua Tim</option>
-                                {teams.map(value => <option key={value} value={value}>Tim {value}</option>)}
+                                {teams.map(value => (
+                                    <option key={value} value={value}>Tim {value}</option>
+                                ))}
                             </select>
 
-                            <select value={bulan} onChange={event => changeMonth(event.target.value)} className={fieldClass}>
-                                {bulanOptions.map((name, index) => {
+                            <select value={bulan} onChange={event => handleMonthChange(event.target.value)} className={fieldClass}>
+                                {BULAN_OPTIONS.map((name, index) => {
                                     const value = String(index + 1).padStart(2, '0');
                                     return <option key={value} value={value}>{name} {tahun}</option>;
                                 })}
@@ -372,7 +426,11 @@ export default function Index({
                                     <div className="absolute right-0 z-50 mt-1.5 w-52 max-w-[calc(100vw-2rem)] rounded-md border border-slate-200 bg-white p-2.5 shadow-xl">
                                         <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-1.5">
                                             <span className="text-[11px] font-semibold text-slate-700">Tampilkan Kolom</span>
-                                            <button type="button" onClick={() => setColOpen(false)} className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+                                            <button
+                                                type="button"
+                                                onClick={() => setColOpen(false)}
+                                                className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                                            >
                                                 <X size={13} />
                                             </button>
                                         </div>
@@ -380,7 +438,7 @@ export default function Index({
                                         <label className="mb-1 flex cursor-pointer items-center gap-2 rounded bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100">
                                             <input
                                                 type="checkbox"
-                                                checked={isAllSelected}
+                                                checked={isAllColumnsSelected}
                                                 onChange={toggleAllColumns}
                                                 className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                                             />
@@ -389,7 +447,10 @@ export default function Index({
 
                                         <div className="space-y-0.5">
                                             {ALL_COLUMNS.map(col => (
-                                                <label key={col.key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs text-slate-700 hover:bg-slate-50">
+                                                <label
+                                                    key={col.key}
+                                                    className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
+                                                >
                                                     <input
                                                         type="checkbox"
                                                         checked={Boolean(visibleCols[col.key])}
@@ -406,7 +467,11 @@ export default function Index({
 
                             <button
                                 type="button"
-                                onClick={() => { setSearch(''); setFilterTim(''); setJumpNo(''); }}
+                                onClick={() => {
+                                    setSearch('');
+                                    setFilterTim('');
+                                    setJumpNo('');
+                                }}
                                 className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                             >
                                 <RotateCcw size={13} />
@@ -441,14 +506,17 @@ export default function Index({
                             </thead>
 
                             <tbody className="divide-y divide-slate-100">
-                                {filtered.length === 0 ? (
+                                {filteredAlokasi.length === 0 ? (
                                     <tr>
-                                        <td colSpan={Math.max(1, activeColumns.length) + 1 + (canManage ? 1 : 0)} className="px-4 py-12 text-center text-xs text-slate-500">
+                                        <td
+                                            colSpan={Math.max(1, activeColumns.length) + 1 + (canManage ? 1 : 0)}
+                                            className="px-4 py-12 text-center text-xs text-slate-500"
+                                        >
                                             Belum ada alokasi pada bulan ini.
                                         </td>
                                     </tr>
-                                ) : filtered.map((item, idx) => {
-                                    const masterTerkait = masters.find(m => m.id === item.translok_master_id);
+                                ) : filteredAlokasi.map((item, idx) => {
+                                    const masterTerkait = masterMap.get(Number(item.translok_master_id));
                                     const rate = masterTerkait ? Number(masterTerkait.rate) : 0;
                                     const estimasi = Number(item.volume) * rate;
                                     const isHighlighted = highlightedId === item.id;
@@ -462,55 +530,59 @@ export default function Index({
                                             <td className="px-3 py-2.5 text-center font-mono text-[11px] font-semibold text-slate-500 whitespace-nowrap">
                                                 {idx + 1}
                                             </td>
+
                                             {activeColumns.map(col => {
-                                                if (col.key === 'pegawai') {
-                                                    return (
-                                                        <td key={col.key} className="px-3 py-2.5">
-                                                            <p className="font-semibold text-slate-900">{item.nama}</p>
-                                                            <p className="mt-0.5 font-mono text-[11px] text-slate-500">{item.nip}</p>
-                                                        </td>
-                                                    );
+                                                switch (col.key) {
+                                                    case 'pegawai':
+                                                        return (
+                                                            <td key={col.key} className="px-3 py-2.5">
+                                                                <p className="font-semibold text-slate-900">{item.nama}</p>
+                                                                <p className="mt-0.5 font-mono text-[11px] text-slate-500">{item.nip}</p>
+                                                            </td>
+                                                        );
+                                                    case 'kegiatan':
+                                                        return (
+                                                            <td key={col.key} className="max-w-md px-3 py-2.5">
+                                                                <p className="font-medium leading-snug text-slate-800">{item.uraian || '-'}</p>
+                                                                <p className="mt-0.5 text-[11px] text-slate-500">
+                                                                    Kode {item.kd_translok || '-'} · Tim {item.tim || '-'}
+                                                                </p>
+                                                            </td>
+                                                        );
+                                                    case 'periode':
+                                                        return (
+                                                            <td key={col.key} className="px-3 py-2.5 whitespace-nowrap">
+                                                                <p className="font-medium text-slate-700">{formatDateLabel(item.tanggal_mulai)}</p>
+                                                                <p className="mt-0.5 text-[11px] text-slate-500">s.d. {formatDateLabel(item.tanggal_selesai)}</p>
+                                                            </td>
+                                                        );
+                                                    case 'volume':
+                                                        return (
+                                                            <td key={col.key} className="px-3 py-2.5 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
+                                                                {formatNumber(item.volume)}
+                                                            </td>
+                                                        );
+                                                    case 'anggaran':
+                                                        return (
+                                                            <td key={col.key} className="px-3 py-2.5 text-right font-semibold tabular-nums text-blue-700 whitespace-nowrap">
+                                                                {formatMoney(estimasi)}
+                                                            </td>
+                                                        );
+                                                    case 'realisasi':
+                                                        return (
+                                                            <td key={col.key} className="px-3 py-2.5 text-center whitespace-nowrap">
+                                                                <span className={`inline-flex rounded px-2 py-0.5 text-[11px] font-semibold ${
+                                                                    item.status === 'dibatalkan'
+                                                                        ? 'bg-rose-100 text-rose-800'
+                                                                        : 'bg-slate-100 text-slate-700'
+                                                                }`}>
+                                                                    {item.status === 'dibatalkan' ? 'Batal' : `${item.jumlah_detail} / ${item.volume}`}
+                                                                </span>
+                                                            </td>
+                                                        );
+                                                    default:
+                                                        return null;
                                                 }
-                                                if (col.key === 'kegiatan') {
-                                                    return (
-                                                        <td key={col.key} className="max-w-md px-3 py-2.5">
-                                                            <p className="font-medium leading-snug text-slate-800">{item.uraian || '-'}</p>
-                                                            <p className="mt-0.5 text-[11px] text-slate-500">Kode {item.kd_translok || '-'} · Tim {item.tim || '-'}</p>
-                                                        </td>
-                                                    );
-                                                }
-                                                if (col.key === 'periode') {
-                                                    return (
-                                                        <td key={col.key} className="px-3 py-2.5 whitespace-nowrap">
-                                                            <p className="font-medium text-slate-700">{dateLabel(item.tanggal_mulai)}</p>
-                                                            <p className="mt-0.5 text-[11px] text-slate-500">s.d. {dateLabel(item.tanggal_selesai)}</p>
-                                                        </td>
-                                                    );
-                                                }
-                                                if (col.key === 'volume') {
-                                                    return (
-                                                        <td key={col.key} className="px-3 py-2.5 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
-                                                            {number(item.volume)}
-                                                        </td>
-                                                    );
-                                                }
-                                                if (col.key === 'anggaran') {
-                                                    return (
-                                                        <td key={col.key} className="px-3 py-2.5 text-right font-semibold tabular-nums text-blue-700 whitespace-nowrap">
-                                                            {money(estimasi)}
-                                                        </td>
-                                                    );
-                                                }
-                                                if (col.key === 'realisasi') {
-                                                    return (
-                                                        <td key={col.key} className="px-3 py-2.5 text-center whitespace-nowrap">
-                                                            <span className={`inline-flex rounded px-2 py-0.5 text-[11px] font-semibold ${item.status === 'dibatalkan' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'}`}>
-                                                                {item.status === 'dibatalkan' ? 'Batal' : `${item.jumlah_detail} / ${item.volume}`}
-                                                            </span>
-                                                        </td>
-                                                    );
-                                                }
-                                                return null;
                                             })}
 
                                             {canManage && (
@@ -518,7 +590,7 @@ export default function Index({
                                                     <div className="flex items-center justify-center gap-1">
                                                         <button
                                                             type="button"
-                                                            onClick={() => openEdit(item)}
+                                                            onClick={() => openEditModal(item)}
                                                             title="Edit Alokasi"
                                                             className="rounded p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-50"
                                                             disabled={item.status === 'dibatalkan'}
@@ -527,7 +599,10 @@ export default function Index({
                                                         </button>
                                                         <button
                                                             type="button"
-                                                            onClick={() => { setDeleteError(''); setDeleting(item); }}
+                                                            onClick={() => {
+                                                                setDeleteError('');
+                                                                setDeletingItem(item);
+                                                            }}
                                                             title="Hapus / Batalkan Alokasi"
                                                             className="rounded p-1 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                                                             disabled={item.status === 'dibatalkan'}
@@ -546,7 +621,7 @@ export default function Index({
 
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-b-lg border-t border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-600">
                         <span>
-                            Menampilkan {filtered.length} dari {alokasi.length} alokasi
+                            Menampilkan {filteredAlokasi.length} dari {alokasi.length} alokasi
                         </span>
 
                         <form onSubmit={handleJumpSubmit} className="flex items-center gap-1.5">
@@ -559,8 +634,8 @@ export default function Index({
                                 inputMode="numeric"
                                 value={jumpNo}
                                 onChange={handleJumpChange}
-                                placeholder={filtered.length > 0 ? `1-${filtered.length}` : '0'}
-                                disabled={filtered.length === 0}
+                                placeholder={filteredAlokasi.length > 0 ? `1-${filteredAlokasi.length}` : '0'}
+                                disabled={filteredAlokasi.length === 0}
                                 className="h-7 w-16 rounded border border-slate-300 bg-white px-2 text-center font-mono text-xs font-semibold text-slate-800 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 disabled:bg-slate-100 disabled:text-slate-400"
                             />
                         </form>
@@ -568,36 +643,68 @@ export default function Index({
                 </div>
             </div>
 
-            {open && canManage && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
-                    <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
-                        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+            {/* Modal Tambah / Edit Alokasi */}
+            {openAlokasi && canManage && (
+                <div
+                    className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-3 sm:p-4 backdrop-blur-sm"
+                    onClick={closeAlokasiModal}
+                >
+                    <div
+                        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
+                        onClick={event => event.stopPropagation()}
+                    >
+                        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-5">
                             <div>
-                                <h2 className="text-sm font-semibold text-slate-900">{editing ? 'Edit Alokasi Translok' : 'Tambah Alokasi Translok'}</h2>
-                                <p className="mt-0.5 text-xs text-slate-500">{bulanOptions[Number(data.bulan) - 1]} {tahun}</p>
+                                <h2 className="text-sm font-semibold text-slate-900">
+                                    {editingId ? 'Edit Alokasi Translok' : 'Tambah Alokasi Translok'}
+                                </h2>
+                                <p className="mt-0.5 text-xs text-slate-500">
+                                    {BULAN_OPTIONS[Number(alokasiForm.data.bulan) - 1]} {tahun}
+                                </p>
                             </div>
-                            <button type="button" disabled={processing} onClick={close} className="rounded p-1.5 text-slate-400 hover:bg-slate-100">
+                            <button
+                                type="button"
+                                disabled={alokasiForm.processing}
+                                onClick={closeAlokasiModal}
+                                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                            >
                                 <X size={16} />
                             </button>
                         </div>
 
-                        <form onSubmit={submit} className="space-y-4 overflow-y-auto p-5">
+                        <form onSubmit={submitAlokasi} className="space-y-4 overflow-y-auto p-4 sm:p-5">
                             <div>
                                 <label className={labelClass}>Kegiatan Translok <span className="text-rose-600">*</span></label>
-                                <select required disabled={Boolean(editing)} value={data.translok_master_id} onChange={event => setData('translok_master_id', event.target.value)} className={fieldClass}>
+                                <select
+                                    required
+                                    disabled={Boolean(editingId)}
+                                    value={alokasiForm.data.translok_master_id}
+                                    onChange={event => alokasiForm.setData('translok_master_id', event.target.value)}
+                                    className={fieldClass}
+                                >
                                     <option value="">Pilih kegiatan Translok</option>
-                                    {masters.filter(item => item.sisa_volume > 0 || String(item.id) === String(data.translok_master_id)).map(item => (
-                                        <option key={item.id} value={item.id}>
-                                            [{item.kd_translok}] {item.uraian} — Sisa {number(item.sisa_volume)} {item.satuan}
-                                        </option>
-                                    ))}
+                                    {masters
+                                        .filter(item => item.sisa_volume > 0 || String(item.id) === String(alokasiForm.data.translok_master_id))
+                                        .map(item => (
+                                            <option key={item.id} value={item.id}>
+                                                [{item.kd_translok}] {item.uraian} — Sisa {formatNumber(item.sisa_volume)} {item.satuan}
+                                            </option>
+                                        ))}
                                 </select>
-                                {errors.translok_master_id && <p className="mt-1 text-xs text-rose-600">{errors.translok_master_id}</p>}
+                                {alokasiForm.errors.translok_master_id && (
+                                    <p className="mt-1 text-xs text-rose-600">{alokasiForm.errors.translok_master_id}</p>
+                                )}
                             </div>
 
                             <div>
                                 <label className={labelClass}>Pegawai <span className="text-rose-600">*</span></label>
-                                <select required disabled={Boolean(editing)} value={data.pegawai_id} onChange={event => setData('pegawai_id', event.target.value)} className={fieldClass}>
+                                <select
+                                    required
+                                    disabled={Boolean(editingId)}
+                                    value={alokasiForm.data.pegawai_id}
+                                    onChange={event => alokasiForm.setData('pegawai_id', event.target.value)}
+                                    className={fieldClass}
+                                >
                                     <option value="">Pilih pegawai</option>
                                     {pegawai.map(item => {
                                         const jumlahJadwal = Array.isArray(item.jadwal_kegiatan) ? item.jadwal_kegiatan.length : 0;
@@ -608,7 +715,9 @@ export default function Index({
                                         );
                                     })}
                                 </select>
-                                {errors.pegawai_id && <p className="mt-1 text-xs text-rose-600">{errors.pegawai_id}</p>}
+                                {alokasiForm.errors.pegawai_id && (
+                                    <p className="mt-1 text-xs text-rose-600">{alokasiForm.errors.pegawai_id}</p>
+                                )}
                             </div>
 
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -616,13 +725,14 @@ export default function Index({
                                     <label className={labelClass}>Berlaku Dari <span className="text-rose-600">*</span></label>
                                     <KalenderTranslok
                                         tahun={tahun}
-                                        bulan={data.bulan}
-                                        value={data.tanggal_mulai}
+                                        bulan={alokasiForm.data.bulan}
+                                        value={alokasiForm.data.tanggal_mulai}
                                         onChange={val => {
-                                            setData('tanggal_mulai', val);
-                                            if (data.tanggal_selesai && data.tanggal_selesai < val) {
-                                                setData('tanggal_selesai', val);
-                                            }
+                                            alokasiForm.setData(prev => ({
+                                                ...prev,
+                                                tanggal_mulai: val,
+                                                tanggal_selesai: prev.tanggal_selesai && prev.tanggal_selesai < val ? val : prev.tanggal_selesai,
+                                            }));
                                         }}
                                         minDate={minBulanIni}
                                         maxDate={maxBulanIni}
@@ -631,28 +741,44 @@ export default function Index({
                                         allowSelectHoliday
                                         placeholder="Pilih tanggal awal"
                                     />
-                                    {errors.tanggal_mulai && <p className="mt-1 text-xs text-rose-600">{errors.tanggal_mulai}</p>}
+                                    {alokasiForm.errors.tanggal_mulai && (
+                                        <p className="mt-1 text-xs text-rose-600">{alokasiForm.errors.tanggal_mulai}</p>
+                                    )}
                                 </div>
+
                                 <div>
                                     <label className={labelClass}>Berlaku Sampai <span className="text-rose-600">*</span></label>
                                     <KalenderTranslok
                                         tahun={tahun}
-                                        bulan={data.bulan}
-                                        value={data.tanggal_selesai}
-                                        onChange={val => setData('tanggal_selesai', val)}
-                                        minDate={data.tanggal_mulai || minBulanIni}
+                                        bulan={alokasiForm.data.bulan}
+                                        value={alokasiForm.data.tanggal_selesai}
+                                        onChange={val => alokasiForm.setData('tanggal_selesai', val)}
+                                        minDate={alokasiForm.data.tanggal_mulai || minBulanIni}
                                         maxDate={maxBulanIni}
                                         liburNasional={liburNasional}
                                         tanggalOff={tanggalOff}
                                         allowSelectHoliday
                                         placeholder="Pilih tanggal akhir"
                                     />
-                                    {errors.tanggal_selesai && <p className="mt-1 text-xs text-rose-600">{errors.tanggal_selesai}</p>}
+                                    {alokasiForm.errors.tanggal_selesai && (
+                                        <p className="mt-1 text-xs text-rose-600">{alokasiForm.errors.tanggal_selesai}</p>
+                                    )}
                                 </div>
+
                                 <div>
                                     <label className={labelClass}>Volume Alokasi <span className="text-rose-600">*</span></label>
-                                    <input type="number" required min="1" step="1" value={data.volume} onChange={event => setData('volume', event.target.value)} className={fieldClass} />
-                                    {errors.volume && <p className="mt-1 text-xs text-rose-600">{errors.volume}</p>}
+                                    <input
+                                        type="number"
+                                        required
+                                        min="1"
+                                        step="1"
+                                        value={alokasiForm.data.volume}
+                                        onChange={event => alokasiForm.setData('volume', event.target.value)}
+                                        className={fieldClass}
+                                    />
+                                    {alokasiForm.errors.volume && (
+                                        <p className="mt-1 text-xs text-rose-600">{alokasiForm.errors.volume}</p>
+                                    )}
                                 </div>
                             </div>
 
@@ -660,37 +786,47 @@ export default function Index({
                                 <div className="flex items-start gap-2 rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
                                     <AlertTriangle size={15} className="mt-0.5 shrink-0 text-rose-600" />
                                     <span>
-                                        Pegawai sudah terjadwal pada kegiatan <strong>{bentrokKegiatan.nama_kegiatan}</strong> ({dateLabel(bentrokKegiatan.tanggal_mulai)} s.d. {dateLabel(bentrokKegiatan.tanggal_selesai)}). Silakan ubah masa berlaku atau pilih pegawai lain.
+                                        Pegawai sudah terjadwal pada kegiatan <strong>{bentrokKegiatan.nama_kegiatan}</strong> ({formatDateLabel(bentrokKegiatan.tanggal_mulai)} s.d. {formatDateLabel(bentrokKegiatan.tanggal_selesai)}). Silakan ubah masa berlaku atau pilih pegawai lain.
                                     </span>
                                 </div>
                             )}
 
                             <div>
                                 <label className={labelClass}>Catatan Tambahan (Opsional)</label>
-                                <input type="text" value={data.catatan} onChange={event => setData('catatan', event.target.value)} placeholder="Tujuan / Lokasi perjalanan" className={fieldClass} />
-                                {errors.catatan && <p className="mt-1 text-xs text-rose-600">{errors.catatan}</p>}
+                                <input
+                                    type="text"
+                                    value={alokasiForm.data.catatan}
+                                    onChange={event => alokasiForm.setData('catatan', event.target.value)}
+                                    placeholder="Tujuan / Lokasi perjalanan"
+                                    className={fieldClass}
+                                />
+                                {alokasiForm.errors.catatan && (
+                                    <p className="mt-1 text-xs text-rose-600">{alokasiForm.errors.catatan}</p>
+                                )}
                             </div>
 
                             <div className={`grid grid-cols-1 gap-3 rounded-md border border-slate-200 bg-slate-50 p-3.5 ${kuotaAktif ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                                 <div>
                                     <p className="text-[11px] text-slate-500">Sisa Volume Master</p>
-                                    <p className="mt-0.5 text-xs font-bold text-slate-900">{number(maxMaster)}</p>
+                                    <p className="mt-0.5 text-xs font-bold text-slate-900">{formatNumber(maxMaster)}</p>
                                 </div>
 
                                 {kuotaAktif && (
                                     <div>
                                         <p className="text-[11px] text-slate-500">Kuota Pegawai (Bulan Ini)</p>
-                                        <p className="mt-0.5 text-xs font-bold text-slate-900">{number(maxPegawai)} tersisa</p>
+                                        <p className="mt-0.5 text-xs font-bold text-slate-900">{formatNumber(maxPegawai)} tersisa</p>
                                     </div>
                                 )}
 
                                 <div>
                                     <p className="text-[11px] text-slate-500">Estimasi Anggaran</p>
-                                    <p className="mt-0.5 text-xs font-bold text-slate-900">{money(Number(data.volume) * Number(selectedMaster?.rate || 0))}</p>
+                                    <p className="mt-0.5 text-xs font-bold text-slate-900">
+                                        {formatMoney(Number(alokasiForm.data.volume) * Number(selectedMaster?.rate || 0))}
+                                    </p>
                                 </div>
                             </div>
 
-                            {(Number(data.volume) > maxMaster || (kuotaAktif && Number(data.volume) > maxPegawai)) && selectedMaster && (
+                            {volumeInvalid && selectedMaster && (
                                 <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
                                     <AlertTriangle size={15} className="mt-0.5 shrink-0" />
                                     <span>
@@ -699,10 +835,10 @@ export default function Index({
                                 </div>
                             )}
 
-                            {Object.keys(errors).length > 0 && (
+                            {Object.keys(alokasiForm.errors).length > 0 && (
                                 <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
                                     <ul className="list-disc pl-4">
-                                        {Object.values(errors).map((err, idx) => (
+                                        {Object.values(alokasiForm.errors).map((err, idx) => (
                                             <li key={idx}>{err}</li>
                                         ))}
                                     </ul>
@@ -710,11 +846,20 @@ export default function Index({
                             )}
 
                             <div className="flex justify-end gap-2 border-t border-slate-200 pt-3.5">
-                                <button type="button" disabled={processing} onClick={close} className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                                <button
+                                    type="button"
+                                    disabled={alokasiForm.processing}
+                                    onClick={closeAlokasiModal}
+                                    className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                >
                                     Batal
                                 </button>
-                                <button type="submit" disabled={processing || !selectedMaster || !data.tanggal_mulai || !data.tanggal_selesai || Boolean(bentrokKegiatan) || Number(data.volume) > maxMaster || (kuotaAktif && Number(data.volume) > maxPegawai)} className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
-                                    {processing ? 'Menyimpan...' : 'Simpan Alokasi'}
+                                <button
+                                    type="submit"
+                                    disabled={submitAlokasiDisabled}
+                                    className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    {alokasiForm.processing ? 'Menyimpan...' : 'Simpan Alokasi'}
                                 </button>
                             </div>
                         </form>
@@ -722,28 +867,39 @@ export default function Index({
                 </div>
             )}
 
+            {/* Modal Pengaturan Kuota Pegawai */}
             {openKuota && canManageKuota && (
-                <div className="fixed inset-0 z-[105] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
-                    <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white shadow-xl">
-                        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+                <div
+                    className="fixed inset-0 z-[105] flex items-center justify-center bg-slate-950/50 p-3 sm:p-4 backdrop-blur-sm"
+                    onClick={() => !kuotaForm.processing && setOpenKuota(false)}
+                >
+                    <div
+                        className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-2xl"
+                        onClick={event => event.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-5">
                             <div>
                                 <h2 className="text-sm font-semibold text-slate-900">Pengaturan Kuota Translok Pegawai</h2>
                                 <p className="mt-0.5 text-xs text-slate-500">Tahun Anggaran {tahun}</p>
                             </div>
-                            <button type="button" onClick={() => setOpenKuota(false)} className="rounded p-1.5 text-slate-400 hover:bg-slate-100">
+                            <button
+                                type="button"
+                                onClick={() => setOpenKuota(false)}
+                                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                            >
                                 <X size={16} />
                             </button>
                         </div>
 
                         <form
-                            onSubmit={e => {
-                                e.preventDefault();
+                            onSubmit={event => {
+                                event.preventDefault();
                                 kuotaForm.patch(route('translok.pengaturan-kuota.update'), {
                                     preserveScroll: true,
                                     onSuccess: () => setOpenKuota(false),
                                 });
                             }}
-                            className="space-y-4 p-5"
+                            className="space-y-4 p-4 sm:p-5"
                         >
                             <div>
                                 <label className={labelClass}>Batas Maksimal per Pegawai per Bulan</label>
@@ -753,7 +909,7 @@ export default function Index({
                                     max="31"
                                     step="1"
                                     value={kuotaForm.data.batas_translok_bulanan}
-                                    onChange={e => kuotaForm.setData('batas_translok_bulanan', e.target.value)}
+                                    onChange={event => kuotaForm.setData('batas_translok_bulanan', event.target.value)}
                                     placeholder="Kosongkan atau isi 0 untuk tanpa batas"
                                     className={fieldClass}
                                 />
@@ -766,10 +922,18 @@ export default function Index({
                             </div>
 
                             <div className="flex justify-end gap-2 border-t border-slate-200 pt-3.5">
-                                <button type="button" onClick={() => setOpenKuota(false)} className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                                <button
+                                    type="button"
+                                    onClick={() => setOpenKuota(false)}
+                                    className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                >
                                     Batal
                                 </button>
-                                <button type="submit" disabled={kuotaForm.processing} className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+                                <button
+                                    type="submit"
+                                    disabled={kuotaForm.processing}
+                                    className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                                >
                                     {kuotaForm.processing ? 'Menyimpan...' : 'Simpan Pengaturan'}
                                 </button>
                             </div>
@@ -778,32 +942,55 @@ export default function Index({
                 </div>
             )}
 
+            {/* Modal Tanggal OFF Internal */}
             {openTglOff && (
-                <div className="fixed inset-0 z-[105] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
-                    <div className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
-                        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
-                            <div>
-                                <h2 className="text-sm font-semibold text-slate-900">Tanggal OFF Internal — {bulanOptions[Number(bulan) - 1]} {tahun}</h2>
-                                <p className="mt-0.5 text-xs text-slate-500">Hari libur nasional & akhir pekan sudah otomatis merah di kalender. Tambahkan Tanggal OFF hanya untuk hari kerja biasa yang diblokir kebijakan pimpinan.</p>
+                <div
+                    className="fixed inset-0 z-[105] flex items-center justify-center bg-slate-950/50 p-3 sm:p-4 backdrop-blur-sm"
+                    onClick={() => !tglOffForm.processing && setOpenTglOff(false)}
+                >
+                    <div
+                        className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-slate-200 bg-white shadow-2xl"
+                        onClick={event => event.stopPropagation()}
+                    >
+                        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-4 py-3.5 sm:px-5">
+                            <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h2 className="text-sm font-semibold text-slate-900">
+                                        Tanggal OFF Internal — {BULAN_OPTIONS[Number(bulan) - 1]} {tahun}
+                                    </h2>
+                                    <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                                        {tanggalOff.length} Hari
+                                    </span>
+                                </div>
+                                <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                                    Hari libur nasional & akhir pekan sudah otomatis merah di kalender. Tambahkan Tanggal OFF hanya untuk hari kerja biasa yang diblokir kebijakan pimpinan.
+                                </p>
                             </div>
-                            <button type="button" onClick={() => setOpenTglOff(false)} className="rounded p-1.5 text-slate-400 hover:bg-slate-100">
+                            <button
+                                type="button"
+                                onClick={() => setOpenTglOff(false)}
+                                className="shrink-0 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                            >
                                 <X size={16} />
                             </button>
                         </div>
 
-                        <div className="space-y-4 overflow-y-auto p-5">
-                            {canManageTglOff && (
-                                <form
-                                    onSubmit={e => {
-                                        e.preventDefault();
-                                        tglOffForm.post(route('translok.tgl-off.store'), {
-                                            preserveScroll: true,
-                                            onSuccess: () => tglOffForm.reset(),
-                                        });
-                                    }}
-                                    className="grid grid-cols-1 gap-2.5 rounded-md border border-slate-200 bg-slate-50 p-3 sm:grid-cols-12"
-                                >
+                        {canManageTglOff && (
+                            <form
+                                onSubmit={event => {
+                                    event.preventDefault();
+                                    tglOffForm.post(route('translok.tgl-off.store'), {
+                                        preserveScroll: true,
+                                        onSuccess: () => tglOffForm.reset(),
+                                    });
+                                }}
+                                className="shrink-0 border-b border-slate-200 bg-slate-50/80 px-4 py-3.5 sm:px-5"
+                            >
+                                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12 sm:items-end">
                                     <div className="sm:col-span-4">
+                                        <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                                            Tanggal OFF <span className="text-rose-600">*</span>
+                                        </label>
                                         <KalenderTranslok
                                             tahun={tahun}
                                             bulan={bulanStr}
@@ -818,59 +1005,74 @@ export default function Index({
                                         />
                                     </div>
                                     <div className="sm:col-span-5">
+                                        <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                                            Keterangan Kebijakan <span className="text-rose-600">*</span>
+                                        </label>
                                         <input
                                             type="text"
                                             required
-                                            placeholder="Keterangan kebijakan (mis. Rapat Pleno)"
+                                            placeholder="Mis. Rapat Pleno / Cuti Bersama"
                                             value={tglOffForm.data.keterangan}
-                                            onChange={e => tglOffForm.setData('keterangan', e.target.value)}
-                                            className={fieldClass}
+                                            onChange={event => tglOffForm.setData('keterangan', event.target.value)}
+                                            className="h-[34px] w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
                                         />
                                     </div>
                                     <div className="sm:col-span-3">
                                         <button
                                             type="submit"
-                                            disabled={tglOffForm.processing || !tglOffForm.data.tanggal}
-                                            className="h-full w-full rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                                            disabled={tglOffForm.processing || !tglOffForm.data.tanggal || !tglOffForm.data.keterangan.trim()}
+                                            className="inline-flex h-[34px] w-full items-center justify-center gap-1.5 rounded-md bg-blue-600 px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                                         >
-                                            + Simpan
+                                            <Plus size={14} />
+                                            <span>{tglOffForm.processing ? 'Menyimpan...' : 'Simpan'}</span>
                                         </button>
                                     </div>
-                                    {tglOffForm.errors.tanggal && (
-                                        <p className="text-xs text-rose-600 sm:col-span-12">{tglOffForm.errors.tanggal}</p>
-                                    )}
-                                </form>
-                            )}
+                                </div>
 
-                            <div className="overflow-x-auto rounded-md border border-slate-200">
+                                {(tglOffForm.errors.tanggal || tglOffForm.errors.keterangan) && (
+                                    <p className="mt-2 text-xs font-medium text-rose-600">
+                                        {tglOffForm.errors.tanggal || tglOffForm.errors.keterangan}
+                                    </p>
+                                )}
+                            </form>
+                        )}
+
+                        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+                            <div className="overflow-x-auto rounded-lg border border-slate-200">
                                 <table className="w-full table-auto border-collapse text-left text-xs">
-                                    <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase text-slate-600">
+                                    <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                                         <tr>
-                                            <th className="px-3.5 py-2.5">No</th>
-                                            <th className="px-3.5 py-2.5">Tanggal</th>
+                                            <th className="w-12 px-3.5 py-2.5 text-center whitespace-nowrap">No</th>
+                                            <th className="w-40 px-3.5 py-2.5 whitespace-nowrap">Tanggal</th>
                                             <th className="px-3.5 py-2.5">Keterangan</th>
-                                            {canManageTglOff && <th className="px-3.5 py-2.5 text-right">Aksi</th>}
+                                            {canManageTglOff && <th className="w-20 px-3.5 py-2.5 text-center whitespace-nowrap">Aksi</th>}
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
                                         {tanggalOff.length === 0 ? (
                                             <tr>
-                                                <td colSpan={canManageTglOff ? 4 : 3} className="px-3.5 py-8 text-center text-xs text-slate-500">
+                                                <td colSpan={canManageTglOff ? 4 : 3} className="px-4 py-10 text-center text-xs text-slate-500">
                                                     Tidak ada Tanggal OFF kebijakan internal pada bulan ini.
                                                 </td>
                                             </tr>
                                         ) : tanggalOff.map((row, idx) => (
-                                            <tr key={row.tanggal}>
-                                                <td className="px-3.5 py-2.5 text-slate-400">{idx + 1}</td>
-                                                <td className="px-3.5 py-2.5 font-medium text-slate-800 whitespace-nowrap">{dateLabel(row.tanggal)}</td>
-                                                <td className="px-3.5 py-2.5 text-slate-600">{row.keterangan}</td>
+                                            <tr key={row.tanggal} className="transition-colors hover:bg-slate-50/80">
+                                                <td className="px-3.5 py-2.5 text-center font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                                                    {idx + 1}
+                                                </td>
+                                                <td className="px-3.5 py-2.5 font-semibold text-slate-800 whitespace-nowrap">
+                                                    {formatDateLabel(row.tanggal)}
+                                                </td>
+                                                <td className="break-words px-3.5 py-2.5 text-slate-600">
+                                                    {row.keterangan}
+                                                </td>
                                                 {canManageTglOff && (
-                                                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                                                    <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
                                                         <button
                                                             type="button"
                                                             onClick={() => router.delete(route('translok.tgl-off.destroy', row.tanggal), { preserveScroll: true })}
-                                                            className="rounded p-1 text-rose-600 hover:bg-rose-50"
-                                                            title="Hapus"
+                                                            className="inline-flex items-center justify-center rounded-md p-1.5 text-rose-600 transition hover:bg-rose-50"
+                                                            title="Hapus Tanggal OFF"
                                                         >
                                                             <Trash2 size={14} />
                                                         </button>
@@ -882,31 +1084,62 @@ export default function Index({
                                 </table>
                             </div>
                         </div>
+
+                        <div className="flex shrink-0 items-center justify-end border-t border-slate-200 bg-slate-50/60 px-4 py-2.5 sm:px-5">
+                            <button
+                                type="button"
+                                onClick={() => setOpenTglOff(false)}
+                                className="rounded-md border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                            >
+                                Tutup
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}
 
-            {deleting && (
-                <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
-                    <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-5 shadow-xl">
+            {/* Modal Konfirmasi Batalkan Alokasi */}
+            {deletingItem && (
+                <div
+                    className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/50 p-3 sm:p-4 backdrop-blur-sm"
+                    onClick={() => !deleteProcessing && setDeletingItem(null)}
+                >
+                    <div
+                        className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-2xl"
+                        onClick={event => event.stopPropagation()}
+                    >
                         <div className="mb-2.5 flex items-center gap-2 text-rose-600">
                             <AlertTriangle size={18} />
                             <h2 className="text-sm font-semibold text-slate-900">Batalkan Alokasi?</h2>
                         </div>
                         <p className="text-xs leading-relaxed text-slate-600">
-                            Alokasi milik <strong>{deleting.nama}</strong> akan dibatalkan dan volumenya dikembalikan ke Master Translok.
+                            Alokasi milik <strong>{deletingItem.nama}</strong> akan dibatalkan dan volumenya dikembalikan ke Master Translok.
                         </p>
-                        {deleting.jumlah_detail > 0 && (
+                        {deletingItem.jumlah_detail > 0 && (
                             <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                                Alokasi ini sudah memiliki {deleting.jumlah_detail} detail perjalanan, hapus detail tersebut terlebih dahulu sebelum membatalkan alokasi ini.
+                                Alokasi ini sudah memiliki {deletingItem.jumlah_detail} detail perjalanan, hapus detail tersebut terlebih dahulu sebelum membatalkan alokasi ini.
                             </p>
                         )}
-                        {deleteError && <p className="mt-3 rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{deleteError}</p>}
+                        {deleteError && (
+                            <p className="mt-3 rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                                {deleteError}
+                            </p>
+                        )}
                         <div className="mt-4 flex justify-end gap-2">
-                            <button type="button" disabled={deleteProcessing} onClick={() => setDeleting(null)} className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                            <button
+                                type="button"
+                                disabled={deleteProcessing}
+                                onClick={() => setDeletingItem(null)}
+                                className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
                                 Kembali
                             </button>
-                            <button type="button" disabled={deleteProcessing || deleting.jumlah_detail > 0} onClick={remove} className="rounded-md bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50">
+                            <button
+                                type="button"
+                                disabled={deleteProcessing || deletingItem.jumlah_detail > 0}
+                                onClick={confirmDeleteAlokasi}
+                                className="rounded-md bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                            >
                                 {deleteProcessing ? 'Memproses...' : 'Batalkan Alokasi'}
                             </button>
                         </div>

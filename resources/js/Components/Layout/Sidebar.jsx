@@ -76,6 +76,7 @@ const navigationItems = [
     {
         name: 'Pengaturan Portal',
         routeName: 'portal-aplikasi.index',
+        fallbackHref: '/portal-aplikasi',
         icon: Globe,
         roles: ['admin'],
         superAdminOnly: true,
@@ -84,34 +85,61 @@ const navigationItems = [
 
 const getZiggy = () => (typeof window !== 'undefined' && typeof window.route === 'function' ? window.route : null);
 
-const isRouteActive = (routeName) => {
+const isRouteActive = (routeName, fallbackHref = null) => {
     const ziggy = getZiggy();
-    if (!routeName || !ziggy) return false;
-    return ziggy().current(routeName) || ziggy().current(`${routeName}.*`);
+    if (routeName && ziggy) {
+        if (ziggy().current(routeName) || ziggy().current(`${routeName}.*`)) {
+            return true;
+        }
+    }
+    if (fallbackHref && typeof window !== 'undefined') {
+        return window.location.pathname.startsWith(fallbackHref);
+    }
+    return false;
 };
 
-const getRouteHref = (routeName) => {
+const getRouteHref = (routeName, fallbackHref = '#') => {
     const ziggy = getZiggy();
-    if (!routeName || !ziggy) return '#';
-    return ziggy().has(routeName) ? ziggy(routeName) : '#';
+    if (routeName && ziggy && ziggy().has(routeName)) {
+        return ziggy(routeName);
+    }
+    return fallbackHref;
+};
+
+const normalizeRoleString = (value) => {
+    if (!value) return '';
+    if (typeof value === 'object') {
+        return String(value.name || value.slug || value.role || '').trim().toLowerCase();
+    }
+    return String(value).trim().toLowerCase();
 };
 
 export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen }) {
     const { auth, url } = usePage().props;
-    const rawRole = (auth.user?.effective_role || auth.user?.role || auth.user?.role_name || '')
-        .toString()
-        .trim()
-        .toLowerCase();
-    const userLogin = (auth.user?.username || '').toString().trim().toLowerCase();
+    const user = auth?.user || {};
 
-    const isSuperAdmin = ['super_admin', 'superadmin', 'super admin'].includes(rawRole) || userLogin === 'superadmin';
-    const userRole = isSuperAdmin || ['operator', 'admin'].includes(rawRole)
+    const roleCandidates = [
+        normalizeRoleString(user.effective_role),
+        normalizeRoleString(user.role),
+        normalizeRoleString(user.role_name),
+        ...(Array.isArray(user.roles) ? user.roles.map(normalizeRoleString) : []),
+    ].filter(Boolean);
+
+    const userLogin = String(user.username || '').trim().toLowerCase();
+
+    const isSuperAdmin =
+        roleCandidates.some(r => ['super_admin', 'superadmin', 'super-admin', 'super admin'].includes(r)) ||
+        userLogin === 'superadmin' ||
+        Boolean(user.is_super_admin);
+
+    const primaryRole = roleCandidates[0] || '';
+    const userRole = isSuperAdmin || ['operator', 'admin'].includes(primaryRole)
         ? 'admin'
-        : ['pimpinan', 'ketua', 'kepala_bps'].includes(rawRole)
+        : ['pimpinan', 'ketua', 'kepala_bps'].includes(primaryRole)
             ? 'pimpinan'
-            : rawRole === 'ketua_tim'
+            : primaryRole === 'ketua_tim'
                 ? 'ketua_tim'
-                : rawRole || 'pegawai';
+                : primaryRole || 'pegawai';
 
     const [openMenus, setOpenMenus] = useState({});
     const [hoveredFlyout, setHoveredFlyout] = useState(null);
@@ -128,7 +156,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         navigationItems.forEach((item) => {
             if (!canAccessItem(item) || !item.children) return;
             const visibleChildren = item.children.filter(canAccessItem);
-            if (visibleChildren.some(child => isRouteActive(child.routeName))) {
+            if (visibleChildren.some(child => isRouteActive(child.routeName, child.fallbackHref))) {
                 initialOpenState[item.name] = true;
             }
         });
@@ -164,6 +192,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         setHoveredFlyout({
             name: item.name,
             routeName: item.routeName || null,
+            fallbackHref: item.fallbackHref || '#',
             children: visibleChildren,
             top: rect.top,
             centerY: rect.top + rect.height / 2,
@@ -189,8 +218,8 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                     if (item.children && visibleChildren.length === 0) return null;
 
                     const hasActiveChild = visibleChildren
-                        ? visibleChildren.some(child => isRouteActive(child.routeName))
-                        : isRouteActive(item.routeName);
+                        ? visibleChildren.some(child => isRouteActive(child.routeName, child.fallbackHref))
+                        : isRouteActive(item.routeName, item.fallbackHref);
 
                     const isFlyoutTarget = collapsedState && hoveredFlyout?.name === item.name;
 
@@ -248,7 +277,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                                 </button>
                             ) : (
                                 <Link
-                                    href={getRouteHref(item.routeName)}
+                                    href={getRouteHref(item.routeName, item.fallbackHref)}
                                     onClick={() => {
                                         setHoveredFlyout(null);
                                         if (isMobile) setIsMobileOpen(false);
@@ -284,12 +313,12 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                                     <div className="overflow-hidden">
                                         <ul className="mt-1 mb-2.5 space-y-1 pl-11 pr-4 relative z-10 w-full">
                                             {visibleChildren.map((child) => {
-                                                const isChildActive = isRouteActive(child.routeName);
+                                                const isChildActive = isRouteActive(child.routeName, child.fallbackHref);
 
                                                 return (
                                                     <li key={child.name}>
                                                         <Link
-                                                            href={getRouteHref(child.routeName)}
+                                                            href={getRouteHref(child.routeName, child.fallbackHref)}
                                                             className={`flex items-center py-1.5 text-[12px] transition-colors duration-150 ease-out ${
                                                                 isChildActive
                                                                     ? 'text-blue-700 font-bold'
@@ -355,12 +384,12 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
 
                         <ul className="space-y-1 px-2">
                             {hoveredFlyout.children.map((child) => {
-                                const isChildActive = isRouteActive(child.routeName);
+                                const isChildActive = isRouteActive(child.routeName, child.fallbackHref);
 
                                 return (
                                     <li key={child.name}>
                                         <Link
-                                            href={getRouteHref(child.routeName)}
+                                            href={getRouteHref(child.routeName, child.fallbackHref)}
                                             onClick={() => setHoveredFlyout(null)}
                                             className={`flex items-center justify-between rounded-md px-3 py-2 text-xs transition-colors duration-150 ${
                                                 isChildActive
@@ -377,7 +406,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                     </div>
                 ) : (
                     <Link
-                        href={getRouteHref(hoveredFlyout.routeName)}
+                        href={getRouteHref(hoveredFlyout.routeName, hoveredFlyout.fallbackHref)}
                         onClick={() => setHoveredFlyout(null)}
                         onMouseEnter={clearCloseTimer}
                         onMouseLeave={scheduleCloseFlyout}

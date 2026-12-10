@@ -39,7 +39,7 @@ class DashboardController extends Controller
             'serapanAnggaran' => [
                 [
                     'id' => 1,
-                    'label' => 'Honor Dibayar dari yang Disetujui',
+                    'label' => 'Realisasi Honor Dibayar',
                     'persentase' => $honor['persentase'],
                     'color' => 'blue',
                 ],
@@ -272,7 +272,7 @@ class DashboardController extends Controller
         $qTranslokBerjalan = DB::table('tb_translok_alokasi as alokasi')
             ->join('tb_translok_master as master', 'master.id', '=', 'alokasi.translok_master_id')
             ->where('master.tahun', $tahunString)
-            ->where('alokasi.status', 'disetujui')
+            ->where('alokasi.status', '!=', 'dibatalkan')
             ->whereDate('alokasi.tanggal_mulai', '<=', $tanggal)
             ->whereDate('alokasi.tanggal_selesai', '>=', $tanggal);
 
@@ -348,19 +348,20 @@ class DashboardController extends Controller
     {
         $query = DB::table('tb_kegiatan_petugas as kp')
             ->join('tb_kegiatan_translok as k', 'k.id', '=', 'kp.kegiatan_id')
-            ->where('kp.tahun', (string) $tahun);
+            ->where('kp.tahun', (string) $tahun)
+            ->where('kp.status', '!=', 'dibatalkan');
 
         if ($timIds !== null) {
             $query->whereIn('k.tim_id', $timIds);
         }
 
         $hasil = $query
-            ->selectRaw("COALESCE(SUM(CASE WHEN kp.status IN ('disetujui', 'dibayar') THEN kp.jml_hr ELSE 0 END), 0) AS total_disetujui")
+            ->selectRaw('COALESCE(SUM(kp.jml_hr), 0) AS total_honor')
             ->selectRaw("COALESCE(SUM(CASE WHEN kp.status = 'dibayar' THEN kp.jml_hr ELSE 0 END), 0) AS total_dibayar")
             ->first();
 
         return [
-            'persentase' => $this->persentase((float) $hasil->total_dibayar, (float) $hasil->total_disetujui),
+            'persentase' => $this->persentase((float) $hasil->total_dibayar, (float) $hasil->total_honor),
         ];
     }
 
@@ -372,7 +373,7 @@ class DashboardController extends Controller
         $qAlokasi = DB::table('tb_translok_alokasi as alokasi')
             ->join('tb_translok_master as master', 'master.id', '=', 'alokasi.translok_master_id')
             ->where('master.tahun', $tahunString)
-            ->whereIn('alokasi.status', ['disetujui', 'selesai']);
+            ->where('alokasi.status', '!=', 'dibatalkan');
 
         if ($timIds !== null) {
             $qPagu->whereIn('tim_id', $timIds);

@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use Carbon\Carbon;
+use Carbon\CarbonPeriod;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -14,6 +16,8 @@ use Inertia\Response;
 
 class TranslokAlokasiController extends Controller
 {
+    private const ROLE_KELOLA_TGL_OFF = ['super_admin', 'admin', 'operator', 'pimpinan'];
+
     public function index(Request $request): Response
     {
         $this->otorisasiLihat($request);
@@ -206,21 +210,32 @@ class TranslokAlokasiController extends Controller
             })
             ->all();
 
-        $tanggalOff = DB::table('tb_translok_tgl_off')
-            ->whereBetween('tanggal', [$awalBulan, $akhirBulan])
-            ->orderBy('tanggal')
-            ->get(['tanggal', 'keterangan'])
-            ->all();
+        $tanggalOff = Schema::hasTable('tb_translok_tgl_off')
+            ? DB::table('tb_translok_tgl_off')
+                ->whereBetween('tanggal', [$awalBulan, $akhirBulan])
+                ->orderBy('tanggal')
+                ->get(['tanggal', 'keterangan'])
+                ->all()
+            : [];
+
+        $liburNasional = Schema::hasTable('tb_libur_nasional')
+            ? DB::table('tb_libur_nasional')
+                ->whereBetween('tanggal', [$awalBulan, $akhirBulan])
+                ->orderBy('tanggal')
+                ->get(['tanggal', 'keterangan'])
+                ->all()
+            : [];
 
         return Inertia::render('Translok/Alokasi/Index', [
             'alokasi' => $alokasi,
             'masters' => $masters,
             'pegawai' => $pegawai,
             'tanggalOff' => $tanggalOff,
+            'liburNasional' => $liburNasional,
             'tahun' => $tahun,
             'bulan' => sprintf('%02d', $bulan),
             'canManage' => $this->bolehMengelola($request),
-            'canManageTglOff' => in_array($request->user()->role, ['super_admin', 'operator'], true),
+            'canManageTglOff' => $this->bolehKelolaTanggalOff($request),
         ]);
     }
 
@@ -244,6 +259,7 @@ class TranslokAlokasiController extends Controller
             }
 
             $this->kunciPegawai($data['pegawai_id']);
+            $this->pastikanMemilikiHariKerjaEfektif($data['tanggal_mulai'], $data['tanggal_selesai']);
             $this->pastikanTidakBentrokKegiatan(
                 $data['pegawai_id'],
                 $data['tanggal_mulai'],
@@ -344,6 +360,7 @@ class TranslokAlokasiController extends Controller
                 ]);
             }
 
+            $this->pastikanMemilikiHariKerjaEfektif($data['tanggal_mulai'], $data['tanggal_selesai']);
             $this->pastikanTidakBentrokKegiatan(
                 $alokasi->pegawai_id,
                 $data['tanggal_mulai'],
@@ -461,11 +478,7 @@ class TranslokAlokasiController extends Controller
 
     public function storeTanggalOff(Request $request): RedirectResponse
     {
-        abort_unless(
-            $request->user()->status === 'aktif' &&
-            in_array($request->user()->role, ['super_admin', 'operator'], true),
-            403
-        );
+        abort_unless($this->bolehKelolaTanggalOff($request), 403);
 
         $tahun = $this->tahunAktif($request);
 
@@ -477,6 +490,21 @@ class TranslokAlokasiController extends Controller
         if (substr($data['tanggal'], 0, 4) !== (string) $tahun) {
             throw ValidationException::withMessages([
                 'tanggal' => 'Tanggal OFF harus berada dalam tahun anggaran aktif.',
+            ]);
+        }
+
+        if (Carbon::parse($data['tanggal'])->isWeekend()) {
+            throw ValidationException::withMessages([
+                'tanggal' => 'Akhir pekan (Sabtu/Minggu) sudah otomatis merah dan tidak perlu ditambahkan.',
+            ]);
+        }
+
+        if (
+            Schema::hasTable('tb_libur_nasional') &&
+            DB::table('tb_libur_nasional')->where('tanggal', $data['tanggal'])->exists()
+        ) {
+            throw ValidationException::withMessages([
+                'tanggal' => 'Tanggal tersebut sudah tercatat sebagai Libur Nasional.',
             ]);
         }
 
@@ -499,15 +527,43 @@ class TranslokAlokasiController extends Controller
 
     public function destroyTanggalOff(Request $request, string $tanggal): RedirectResponse
     {
-        abort_unless(
-            $request->user()->status === 'aktif' &&
-            in_array($request->user()->role, ['super_admin', 'operator'], true),
-            403
-        );
+        abort_unless($this->bolehKelolaTanggalOff($request), 403);
 
         DB::table('tb_translok_tgl_off')->where('tanggal', $tanggal)->delete();
 
         return back()->with('success', 'Tanggal OFF berhasil dihapus.');
+    }
+
+    private function pastikanMemilikiHariKerjaEfektif(string $mulai, string $selesai): void
+    {
+        $offSet = Schema::hasTable('tb_translok_tgl_off')
+            ? DB::table('tb_translok_tgl_off')
+                ->whereBetween('tanggal', [$mulai, $selesai])
+                ->pluck('tanggal')
+                ->flip()
+            : collect();
+
+        $liburSet = Schema::hasTable('tb_libur_nasional')
+            ? DB::table('tb_libur_nasional')
+                ->whereBetween('tanggal', [$mulai, $selesai])
+                ->pluck('tanggal')
+                ->flip()
+            : collect();
+
+        $adaHariKerja = false;
+        foreach (CarbonPeriod::create($mulai, $selesai) as $hari) {
+            $tgl = $hari->toDateString();
+            if (!$hari->isWeekend() && !$offSet->has($tgl) && !$liburSet->has($tgl)) {
+                $adaHariKerja = true;
+                break;
+            }
+        }
+
+        if (!$adaHariKerja) {
+            throw ValidationException::withMessages([
+                'tanggal_mulai' => 'Rentang masa berlaku tidak memiliki hari kerja efektif (seluruhnya akhir pekan, libur nasional, atau Tanggal OFF).',
+            ]);
+        }
     }
 
     private function pastikanTidakBentrokKegiatan(int $pegawaiId, string $mulai, string $selesai, ?int $kecualiKegiatanId = null): void
@@ -786,5 +842,11 @@ class TranslokAlokasiController extends Controller
     {
         return $request->user()->status === 'aktif' &&
             in_array($request->user()->role, ['super_admin', 'operator', 'ketua_tim'], true);
+    }
+
+    private function bolehKelolaTanggalOff(Request $request): bool
+    {
+        return $request->user()->status === 'aktif' &&
+            in_array($request->user()->role, self::ROLE_KELOLA_TGL_OFF, true);
     }
 }
