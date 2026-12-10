@@ -8,6 +8,38 @@ import ApplicationCard from '../../Components/Portal/ApplicationCard';
 import PortalFooter from '../../Components/Portal/PortalFooter';
 
 const container = 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8';
+const formatAngka = (val) => new Intl.NumberFormat('id-ID').format(Number(val) || 0);
+
+function VisitorStatsStrip({ stats = {}, appCount = 0 }) {
+    const items = [
+        { label: 'Kunjungan Hari Ini', value: formatAngka(stats.hari_ini), accent: 'text-sky-900' },
+        { label: 'Kunjungan Bulan Ini', value: formatAngka(stats.bulan_ini), accent: 'text-sky-900' },
+        { label: 'Total Pengunjung', value: formatAngka(stats.total_kunjungan), accent: 'text-orange-600' },
+        { label: 'Total Akses Portal', value: formatAngka(stats.total_akses), accent: 'text-slate-900' },
+    ];
+
+    return (
+        <section aria-label="Statistik Kunjungan Portal" className="border-b border-slate-200 bg-white">
+            <div className={`${container} py-4 sm:py-5`}>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+                    {items.map((item) => (
+                        <div
+                            key={item.label}
+                            className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 text-center sm:text-left"
+                        >
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                {item.label}
+                            </p>
+                            <p className={`mt-1 font-mono text-xl font-extrabold tabular-nums sm:text-2xl ${item.accent}`}>
+                                {item.value}
+                            </p>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </section>
+    );
+}
 
 function SectionHeading({ id, label, title, description }) {
     return (
@@ -183,7 +215,14 @@ function ApplicationDirectory({ applications, categories }) {
     );
 }
 
-export default function Index({ portal = {}, applications = [], categories = [], banners = [], year }) {
+export default function Index({
+    portal = {},
+    applications = [],
+    categories = [],
+    banners = [],
+    visitorStats = {},
+    year,
+}) {
     const { contact = {} } = portal || {};
 
     return (
@@ -205,6 +244,8 @@ export default function Index({ portal = {}, applications = [], categories = [],
 
             <main id="main-content" tabIndex={-1} className="outline-none">
                 <PortalHero portal={portal} />
+
+                <VisitorStatsStrip stats={visitorStats} appCount={applications.length} />
 
                 <ApplicationDirectory applications={applications} categories={categories} />
 

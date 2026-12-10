@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
@@ -9,9 +10,12 @@ use Inertia\Response;
 
 class PortalController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        $year = (int) now()->format('Y');
+        $now = now('Asia/Jakarta');
+        $year = (int) $now->format('Y');
+
+        $visitorStats = $this->catatDanHitungKunjungan($request, $now);
 
         $categories = [
             ['id' => 'internal', 'label' => 'Tools Internal'],
@@ -64,7 +68,57 @@ class PortalController extends Controller
             'applications' => $applications,
             'categories' => $categories,
             'banners' => $banners,
+            'visitorStats' => $visitorStats,
             'year' => $year,
         ]);
+    }
+
+    private function catatDanHitungKunjungan(Request $request, $now): array
+    {
+        if (!Schema::hasTable('tb_kunjungan_portal')) {
+            return [
+                'hari_ini' => 0,
+                'bulan_ini' => 0,
+                'total_kunjungan' => 0,
+                'total_akses' => 0,
+            ];
+        }
+
+        $tanggal = $now->toDateString();
+        $ip = substr((string) ($request->ip() ?? '0.0.0.0'), 0, 45);
+
+        $existing = DB::table('tb_kunjungan_portal')
+            ->where('tanggal', $tanggal)
+            ->where('ip_address', $ip)
+            ->where('halaman', 'portal')
+            ->first(['id', 'hits']);
+
+        if ($existing) {
+            DB::table('tb_kunjungan_portal')
+                ->where('id', $existing->id)
+                ->update([
+                    'hits' => ((int) $existing->hits) + 1,
+                    'updated_at' => $now,
+                ]);
+        } else {
+            DB::table('tb_kunjungan_portal')->insert([
+                'tanggal' => $tanggal,
+                'ip_address' => $ip,
+                'halaman' => 'portal',
+                'hits' => 1,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+
+        return [
+            'hari_ini' => (int) DB::table('tb_kunjungan_portal')->whereDate('tanggal', $tanggal)->count(),
+            'bulan_ini' => (int) DB::table('tb_kunjungan_portal')
+                ->whereYear('tanggal', $now->year)
+                ->whereMonth('tanggal', $now->month)
+                ->count(),
+            'total_kunjungan' => (int) DB::table('tb_kunjungan_portal')->count(),
+            'total_akses' => (int) DB::table('tb_kunjungan_portal')->sum('hits'),
+        ];
     }
 }

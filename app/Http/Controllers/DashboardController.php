@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -34,6 +35,7 @@ class DashboardController extends Controller
             'tahun' => $tahun,
             'kpi' => $this->statistik($tahun, $honor['persentase'], $timIds),
             'kegiatanTerkini' => $this->kegiatanTerkini($tahun, $timIds),
+            'grafikKunjungan' => $this->dataGrafikKunjungan($sekarang),
             'serapanAnggaran' => [
                 [
                     'id' => 1,
@@ -49,6 +51,57 @@ class DashboardController extends Controller
                 ],
             ],
         ]);
+    }
+
+    private function dataGrafikKunjungan(Carbon $sekarang): array
+    {
+        $mulai = $sekarang->copy()->subDays(13)->startOfDay();
+        $selesai = $sekarang->copy()->endOfDay();
+
+        $rows = Schema::hasTable('tb_kunjungan_portal')
+            ? DB::table('tb_kunjungan_portal')
+                ->whereBetween('tanggal', [$mulai->toDateString(), $selesai->toDateString()])
+                ->selectRaw('tanggal, COUNT(*) as pengunjung, COALESCE(SUM(hits), 0) as akses')
+                ->groupBy('tanggal')
+                ->get()
+                ->keyBy('tanggal')
+            : collect();
+
+        $series = [];
+        for ($i = 13; $i >= 0; $i--) {
+            $tgl = $sekarang->copy()->subDays($i);
+            $key = $tgl->toDateString();
+            $row = $rows->get($key);
+
+            $series[] = [
+                'tanggal' => $key,
+                'label' => $tgl->locale('id')->translatedFormat('d M'),
+                'pengunjung' => $row ? (int) $row->pengunjung : 0,
+                'akses' => $row ? (int) $row->akses : 0,
+            ];
+        }
+
+        $hariIni = Schema::hasTable('tb_kunjungan_portal')
+            ? (int) DB::table('tb_kunjungan_portal')->whereDate('tanggal', $sekarang->toDateString())->count()
+            : 0;
+
+        $bulanIni = Schema::hasTable('tb_kunjungan_portal')
+            ? (int) DB::table('tb_kunjungan_portal')
+                ->whereYear('tanggal', $sekarang->year)
+                ->whereMonth('tanggal', $sekarang->month)
+                ->count()
+            : 0;
+
+        $totalSemua = Schema::hasTable('tb_kunjungan_portal')
+            ? (int) DB::table('tb_kunjungan_portal')->count()
+            : 0;
+
+        return [
+            'hari_ini' => $hariIni,
+            'bulan_ini' => $bulanIni,
+            'total' => $totalSemua,
+            'series' => $series,
+        ];
     }
 
     private function dashboardMitra(object $pengguna, int $tahun): Response
@@ -77,6 +130,7 @@ class DashboardController extends Controller
                     'mitra_terlibat' => 0,
                 ],
                 'kegiatanTerkini' => [],
+                'grafikKunjungan' => null,
                 'serapanAnggaran' => [],
             ]);
         }
@@ -154,6 +208,7 @@ class DashboardController extends Controller
                 'mitra_terlibat' => 1,
             ],
             'kegiatanTerkini' => $kegiatanTerkini,
+            'grafikKunjungan' => null,
             'serapanAnggaran' => [
                 [
                     'id' => 1,
