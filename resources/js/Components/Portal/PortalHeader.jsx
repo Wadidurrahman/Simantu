@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from '@inertiajs/react';
 
 const links = [
     ['applications', 'Aplikasi & Tools'],
@@ -77,38 +76,7 @@ export default function PortalHeader({ portal }) {
             }}
             className="pointer-events-none fixed inset-x-0 top-0 z-50"
         >
-            <div className="pointer-events-auto relative overflow-hidden border-b border-white/10 bg-[#081529] px-4 py-1.5 text-[11px] text-slate-100 shadow-sm sm:py-2 sm:text-xs">
-                <div className="flex w-max animate-marquee items-center gap-12 font-medium tracking-wide">
-                    <span className="flex items-center gap-2">
-                        <span className="h-2 w-2 rounded-full bg-orange-400 shadow-[0_0_8px_#fb923c]" />
-                        Selamat Datang di Portal Resmi <strong className="font-semibold text-orange-300">{portal?.institution || 'BPS Kota Probolinggo'}</strong> — Data Statistik Akurat &amp; Terpercaya
-                    </span>
-                    <span className="flex items-center gap-2">
-                        <svg className="h-3.5 w-3.5 shrink-0 text-orange-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                        </svg>
-                        WhatsApp / Telepon: <span className="text-sky-200">{portal?.contact?.phone || '(0335) 421234'}</span>
-                    </span>
-                    <span className="flex items-center gap-2">
-                        <svg className="h-3.5 w-3.5 shrink-0 text-orange-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                        </svg>
-                        Email: <span className="text-sky-200">{portal?.contact?.email || 'bps3574@bps.go.id'}</span>
-                    </span>
-                    <span className="flex items-center gap-2">
-                        <svg className="h-3.5 w-3.5 shrink-0 text-orange-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                        Jam Operasional: <span className="text-orange-300">{portal?.contact?.hours || 'Senin - Jumat, 08.00 - 16.00 WIB'}</span>
-                    </span>
-                    <span className="flex items-center gap-2" aria-hidden="true">
-                        <span className="h-2 w-2 rounded-full bg-orange-400 shadow-[0_0_8px_#fb923c]" />
-                        Selamat Datang di Portal Resmi <strong className="font-semibold text-orange-300">{portal?.institution || 'BPS Kota Probolinggo'}</strong> — Data Statistik Akurat &amp; Terpercaya
-                    </span>
-                </div>
-            </div>
-
-            <div className="mx-auto max-w-7xl px-3 pt-2 sm:px-6 lg:px-8">
+            <div className="mx-auto max-w-7xl px-3 pt-3.5 sm:px-6 sm:pt-4 lg:px-8">
                 <div
                     className={`pointer-events-auto relative flex items-center justify-between transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                         isExpanded
@@ -251,19 +219,6 @@ export default function PortalHeader({ portal }) {
             </div>
 
             <style>{`
-                @keyframes marquee {
-                    0% { transform: translate3d(0%, 0, 0); }
-                    100% { transform: translate3d(-50%, 0, 0); }
-                }
-                .animate-marquee {
-                    display: flex;
-                    width: max-content;
-                    animation: marquee 32s linear infinite;
-                    will-change: transform;
-                }
-                .animate-marquee:hover {
-                    animation-play-state: paused;
-                }
                 @keyframes spin-slow {
                     0% { transform: rotate(0deg); }
                     100% { transform: rotate(360deg); }
