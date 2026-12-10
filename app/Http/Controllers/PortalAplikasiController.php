@@ -33,12 +33,19 @@ class PortalAplikasiController extends Controller
 
     private function storeOptimizedLogo(UploadedFile $file): string
     {
+        $dir = public_path('portal-logos');
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+
         $extension = strtolower($file->getClientOriginalExtension());
-        $filename = 'portal-logos/' . Str::uuid();
+        $uuid = (string) Str::uuid();
 
         if ($extension === 'svg' || $file->getMimeType() === 'image/svg+xml') {
-            $path = $file->storeAs('portal-logos', Str::uuid() . '.svg', 'public');
-            return Storage::url($path);
+            $filename = $uuid . '.svg';
+            $file->move($dir, $filename);
+            @chmod($dir . '/' . $filename, 0644);
+            return '/portal-logos/' . $filename;
         }
 
         $raw = file_get_contents($file->getRealPath());
@@ -74,19 +81,32 @@ class PortalAplikasiController extends Controller
             imagedestroy($target);
 
             if ($webpData !== false) {
-                $webpPath = $filename . '.webp';
-                Storage::disk('public')->put($webpPath, $webpData);
-                return Storage::url($webpPath);
+                $filename = $uuid . '.webp';
+                $fullPath = $dir . '/' . $filename;
+                file_put_contents($fullPath, $webpData);
+                @chmod($fullPath, 0644);
+                return '/portal-logos/' . $filename;
             }
         }
 
-        $fallbackPath = $file->store('portal-logos', 'public');
-        return Storage::url($fallbackPath);
+        $fallbackExt = $extension ?: 'png';
+        $filename = $uuid . '.' . $fallbackExt;
+        $file->move($dir, $filename);
+        @chmod($dir . '/' . $filename, 0644);
+        return '/portal-logos/' . $filename;
     }
 
     private function deleteStoredLogo(?string $logoUrl): void
     {
         if (!$logoUrl) {
+            return;
+        }
+
+        if (str_starts_with($logoUrl, '/portal-logos/')) {
+            $fullPath = public_path(ltrim($logoUrl, '/'));
+            if (is_file($fullPath)) {
+                @unlink($fullPath);
+            }
             return;
         }
 
