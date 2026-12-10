@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Head, router, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
 import {
@@ -122,10 +123,20 @@ function NamaTimCombobox({ value, onChange, options = [], placeholder, fieldClas
     );
 }
 
-export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], tahun, canManage = false }) {
+export default function Index({
+    teams = [],
+    daftarNamaTim = [],
+    pegawai = [],
+    tahun,
+    canManage = false,
+    canManageAnyMembers = false,
+}) {
     const [search, setSearch] = useState('');
     const [colOpen, setColOpen] = useState(false);
+    const [jumpNo, setJumpNo] = useState('');
+    const [highlightedId, setHighlightedId] = useState(null);
     const toolbarRef = useRef(null);
+    const rowRefs = useRef({});
 
     const [visibleCols, setVisibleCols] = useState(() =>
         Object.fromEntries(ALL_COLUMNS.map((c) => [c.key, c.defaultVisible]))
@@ -148,6 +159,8 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
         nama_tim: '',
         ketua_id: '',
     });
+
+    const showActionColumn = canManage || canManageAnyMembers || teams.some((t) => t.can_manage_members);
 
     useEffect(() => {
         const handleClickOutside = (e) => {
@@ -187,6 +200,16 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
 
     const toggleColumn = (key) => {
         setVisibleCols((prev) => ({ ...prev, [key]: !prev[key] }));
+    };
+
+    const jumpTo = (raw) => {
+        const no = Number(raw);
+        if (!no || no < 1 || no > filtered.length) return;
+        const target = filtered[no - 1];
+        if (!target) return;
+        setHighlightedId(target.id);
+        rowRefs.current[target.id]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        setTimeout(() => setHighlightedId((prev) => (prev === target.id ? null : prev)), 1600);
     };
 
     const openAdd = () => {
@@ -247,7 +270,6 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
         });
     };
 
-    // Handler Kelola Anggota Tim
     const openMemberModal = (team) => {
         setMemberTeam(team);
         setMemberSearch('');
@@ -272,13 +294,13 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
         return pegawai.filter((p) => Number(p.id) !== ketuaId);
     }, [pegawai, memberTeam]);
 
-    // const filteredCandidates = useMemo(() => {
-    //     const keyword = memberSearch.trim().toLowerCase();
-    //     if (!keyword) return candidatePegawai;
-    //     return candidatePegawai.filter((p) =>
-    //         [p.name, p.nip, p.role].some((v) => String(v ?? '').toLowerCase().includes(keyword))
-    //     );
-    // }, [candidatePegawai, memberSearch]);
+    const filteredCandidates = useMemo(() => {
+        const keyword = memberSearch.trim().toLowerCase();
+        if (!keyword) return candidatePegawai;
+        return candidatePegawai.filter((p) =>
+            [p.name, p.nip].some((v) => String(v ?? '').toLowerCase().includes(keyword))
+        );
+    }, [candidatePegawai, memberSearch]);
 
     const toggleMember = (pegawaiId) => {
         const idNum = Number(pegawaiId);
@@ -320,17 +342,24 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
         );
     };
 
-    const fieldClass = 'w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-600 focus:ring-1 focus:ring-blue-600';
+    const fieldClass = 'h-8 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-600 focus:ring-1 focus:ring-blue-600';
     const labelClass = 'mb-1 block text-xs font-semibold text-slate-700';
 
     return (
         <AuthenticatedLayout>
             <Head title={`Master Tim ${tahun}`} />
 
-            <div className="w-full max-w-full space-y-4 pb-6">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex h-[calc(100vh-4.75rem)] min-h-[440px] w-full max-w-full flex-col gap-3">
+                <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
-                        <h1 className="text-base font-semibold tracking-tight text-slate-900">Master Tim</h1>
+                        <div className="flex items-center gap-2">
+                            <h1 className="text-base font-semibold tracking-tight text-slate-900">Master Tim</h1>
+                            {tahun && (
+                                <span className="rounded bg-blue-50 px-2 py-0.5 font-mono text-[11px] font-bold text-blue-700">
+                                    TA {tahun}
+                                </span>
+                            )}
+                        </div>
                         <p className="mt-0.5 text-xs text-slate-500">Pengelolaan struktur tim kerja, ketua tim, dan anggota tim tahun {tahun}</p>
                     </div>
 
@@ -346,11 +375,12 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
                     )}
                 </div>
 
-                <div className="relative w-full rounded-lg border border-slate-200 bg-white shadow-sm">
-                    <div ref={toolbarRef} className="flex flex-col gap-2.5 border-b border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <section className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+                    <div ref={toolbarRef} className="flex shrink-0 flex-col gap-2.5 border-b border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="relative w-full sm:w-80">
                             <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                             <input
+                                type="search"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Cari ID tim, nama tim, ketua, atau anggota..."
@@ -374,7 +404,7 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
                                 </button>
 
                                 {colOpen && (
-                                    <div className="absolute right-0 z-50 mt-1.5 w-52 rounded-md border border-slate-200 bg-white p-2.5 shadow-xl">
+                                    <div className="absolute right-0 top-full z-50 mt-1.5 w-52 rounded-md border border-slate-200 bg-white p-2.5 shadow-xl">
                                         <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-1.5">
                                             <span className="text-[11px] font-semibold text-slate-700">Tampilkan Kolom</span>
                                             <button type="button" onClick={() => setColOpen(false)} className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
@@ -411,7 +441,7 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
 
                             <button
                                 type="button"
-                                onClick={() => setSearch('')}
+                                onClick={() => { setSearch(''); setJumpNo(''); }}
                                 className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                             >
                                 <RotateCcw size={13} />
@@ -420,9 +450,9 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
                         </div>
                     </div>
 
-                    <div className="w-full overflow-x-auto">
+                    <div className="min-h-0 w-full flex-1 overflow-auto">
                         <table className="w-full table-auto border-collapse text-left text-xs">
-                            <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                            <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                                 <tr>
                                     <th className="w-12 px-3 py-2.5 text-center whitespace-nowrap">No</th>
                                     {activeColumns.map((col) => (
@@ -430,14 +460,14 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
                                             {col.label}
                                         </th>
                                     ))}
-                                    {canManage && <th className="w-36 px-3 py-2.5 text-center whitespace-nowrap">Aksi</th>}
+                                    {showActionColumn && <th className="w-40 px-3 py-2.5 text-center whitespace-nowrap">Aksi</th>}
                                 </tr>
                             </thead>
 
                             <tbody className="divide-y divide-slate-100">
                                 {filtered.length === 0 ? (
                                     <tr>
-                                        <td colSpan={Math.max(1, activeColumns.length) + 1 + (canManage ? 1 : 0)} className="px-4 py-12 text-center text-xs text-slate-500">
+                                        <td colSpan={Math.max(1, activeColumns.length) + 1 + (showActionColumn ? 1 : 0)} className="px-4 py-16 text-center text-xs text-slate-500">
                                             Belum ada data tim pada tahun {tahun}.
                                         </td>
                                     </tr>
@@ -445,9 +475,14 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
                                     filtered.map((item, idx) => {
                                         const anggotaList = Array.isArray(item.anggota_list) ? item.anggota_list : [];
                                         const jumlahAnggota = Number(item.jumlah_anggota ?? anggotaList.length);
+                                        const canEditMembers = Boolean(item.can_manage_members);
 
                                         return (
-                                            <tr key={item.id} className="transition-colors hover:bg-slate-50/80">
+                                            <tr
+                                                key={item.id}
+                                                ref={(el) => { rowRefs.current[item.id] = el; }}
+                                                className={`transition-colors ${highlightedId === item.id ? 'bg-blue-50/90' : 'hover:bg-slate-50/80'}`}
+                                            >
                                                 <td className="px-3 py-2.5 text-center font-mono text-[11px] font-semibold text-slate-500 whitespace-nowrap">
                                                     {idx + 1}
                                                 </td>
@@ -513,34 +548,43 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
                                                     return null;
                                                 })}
 
-                                                {canManage && (
+                                                {showActionColumn && (
                                                     <td className="px-3 py-2.5 whitespace-nowrap">
                                                         <div className="flex items-center justify-center gap-1.5">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => openMemberModal(item)}
-                                                                title="Kelola Anggota Tim"
-                                                                className="inline-flex h-7 items-center gap-1 rounded-md border border-blue-200 bg-blue-50/70 px-2 text-[11px] font-semibold text-blue-700 transition hover:bg-blue-100"
-                                                            >
-                                                                <Users size={13} />
-                                                                <span>{jumlahAnggota}</span>
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => openEdit(item)}
-                                                                title="Edit Tim"
-                                                                className="rounded p-1 text-slate-600 hover:bg-slate-100"
-                                                            >
-                                                                <Pencil size={14} />
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => { setDeleteError(''); setDeleting(item); }}
-                                                                title="Hapus Tim"
-                                                                className="rounded p-1 text-rose-600 hover:bg-rose-50"
-                                                            >
-                                                                <Trash2 size={14} />
-                                                            </button>
+                                                            {canEditMembers ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => openMemberModal(item)}
+                                                                    title="Tambah / Kelola Anggota Tim"
+                                                                    className="inline-flex h-7 items-center gap-1 rounded-md border border-blue-200 bg-blue-50/80 px-2.5 text-[11px] font-semibold text-blue-700 transition hover:bg-blue-100"
+                                                                >
+                                                                    <Users size={13} />
+                                                                    <span>Anggota ({jumlahAnggota})</span>
+                                                                </button>
+                                                            ) : (
+                                                                <span className="text-[11px] text-slate-400">-</span>
+                                                            )}
+
+                                                            {canManage && (
+                                                                <>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => openEdit(item)}
+                                                                        title="Edit Tim"
+                                                                        className="rounded p-1 text-slate-600 hover:bg-slate-100"
+                                                                    >
+                                                                        <Pencil size={14} />
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => { setDeleteError(''); setDeleting(item); }}
+                                                                        title="Hapus Tim"
+                                                                        className="rounded p-1 text-rose-600 hover:bg-rose-50"
+                                                                    >
+                                                                        <Trash2 size={14} />
+                                                                    </button>
+                                                                </>
+                                                            )}
                                                         </div>
                                                     </td>
                                                 )}
@@ -552,13 +596,29 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
                         </table>
                     </div>
 
-                    <div className="flex items-center justify-between rounded-b-lg border-t border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-600">
+                    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-b-lg border-t border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-600">
                         <span>Menampilkan {filtered.length} dari {teams.length} tim</span>
+                        <form onSubmit={(e) => { e.preventDefault(); jumpTo(jumpNo); }} className="flex items-center gap-1.5">
+                            <label htmlFor="jump-no-tim" className="text-[11px] font-medium text-slate-600">Ke No:</label>
+                            <input
+                                id="jump-no-tim"
+                                type="text"
+                                inputMode="numeric"
+                                value={jumpNo}
+                                onChange={(e) => {
+                                    const v = e.target.value.replace(/\D/g, '');
+                                    setJumpNo(v);
+                                    jumpTo(v);
+                                }}
+                                placeholder={`1-${Math.max(1, filtered.length)}`}
+                                className="h-7 w-14 rounded-md border border-slate-300 bg-white px-2 text-center font-mono text-[11px] font-medium text-slate-800 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
+                            />
+                        </form>
                     </div>
-                </div>
+                </section>
             </div>
 
-            {open && canManage && (
+            {open && canManage && typeof document !== 'undefined' && createPortal(
                 <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
                     <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white shadow-xl">
                         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
@@ -625,10 +685,11 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
                             </div>
                         </form>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
-            {memberTeam && canManage && (
+            {memberTeam && typeof document !== 'undefined' && createPortal(
                 <div className="fixed inset-0 z-[105] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
                     <div className="flex max-h-[88vh] w-full max-w-lg flex-col rounded-lg border border-slate-200 bg-white shadow-xl">
                         <div className="flex items-start justify-between border-b border-slate-200 px-5 py-3.5">
@@ -743,10 +804,11 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
                             </div>
                         </form>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
-            {deleting && (
+            {deleting && typeof document !== 'undefined' && createPortal(
                 <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
                     <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-5 shadow-xl">
                         <div className="mb-2.5 flex items-center gap-2 text-rose-600">
@@ -766,7 +828,8 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
                             </button>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </AuthenticatedLayout>
     );
