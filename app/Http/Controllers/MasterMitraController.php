@@ -265,6 +265,9 @@ class MasterMitraController extends Controller
             'updated_at' => now('Asia/Jakarta'),
         ];
 
+        if (in_array('verifikasi_email', $userColumns, true)) {
+            $payload['verifikasi_email'] = 1;
+        }
         if (in_array('email_verified_at', $userColumns, true)) {
             $payload['email_verified_at'] = now('Asia/Jakarta');
         }
