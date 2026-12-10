@@ -17,7 +17,7 @@ export default function Dashboard({
         <AuthenticatedLayout>
             <Head title="Dashboard" />
 
-            <div className="flex w-full max-w-full flex-col gap-3.5 pb-4 xl:h-[calc(100vh-5.75rem)] xl:min-h-[540px] xl:overflow-hidden xl:pb-0">
+            <div className="flex w-full max-w-full flex-col gap-3 pb-4 xl:h-[calc(100vh-4.75rem)] xl:min-h-[500px] xl:overflow-hidden xl:pb-0">
                 <div className="shrink-0">
                     <DashboardHeader tahun={tahun} />
                 </div>
@@ -26,11 +26,11 @@ export default function Dashboard({
                     <KpiCards kpi={kpi} />
                 </div>
 
-                <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-4 xl:grid-cols-3">
-                    <div className="flex min-h-[320px] min-w-0 flex-col xl:col-span-2 xl:min-h-0">
+                <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 xl:grid-cols-3">
+                    <div className="flex min-h-[300px] min-w-0 flex-col xl:col-span-2 xl:min-h-0">
                         <RecentActivityTable kegiatan={kegiatanTerkini} />
                     </div>
-                    <div className="flex min-h-0 min-w-0 flex-col gap-3.5 xl:overflow-y-auto">
+                    <div className="flex min-h-0 min-w-0 flex-col gap-3">
                         <VisitorChart data={grafikKunjungan} />
                         <BudgetAbsorption anggaran={serapanAnggaran} />
                     </div>
