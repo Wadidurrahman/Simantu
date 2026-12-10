@@ -115,7 +115,6 @@ class TimController extends Controller
 
         $pegawai = DB::table('users')
             ->whereIn('role', ['super_admin', 'admin', 'pimpinan', 'operator', 'ketua_tim', 'pegawai'])
-            ->where('is_active', 1)
             ->orderBy('name')
             ->get(['id', 'name', 'nip']);
 
