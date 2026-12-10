@@ -31,6 +31,21 @@ class PortalAplikasiController extends Controller
         abort_unless($allowed, 403, 'Akses khusus Super Admin.');
     }
 
+    private function mirrorLogoToPublicDirs(string $sourcePath, string $filename): void
+    {
+        $targets = [
+            '/home/bpsp4112/public_html/portal-logos',
+            '/home/bpsp4112/public_html/simantu.bps3574.my.id/portal-logos',
+        ];
+
+        foreach ($targets as $targetDir) {
+            if (is_dir($targetDir) && realpath($targetDir) !== realpath(dirname($sourcePath))) {
+                @copy($sourcePath, $targetDir . '/' . $filename);
+                @chmod($targetDir . '/' . $filename, 0644);
+            }
+        }
+    }
+
     private function storeOptimizedLogo(UploadedFile $file): string
     {
         $dir = public_path('portal-logos');
@@ -43,8 +58,10 @@ class PortalAplikasiController extends Controller
 
         if ($extension === 'svg' || $file->getMimeType() === 'image/svg+xml') {
             $filename = $uuid . '.svg';
+            $fullPath = $dir . '/' . $filename;
             $file->move($dir, $filename);
-            @chmod($dir . '/' . $filename, 0644);
+            @chmod($fullPath, 0644);
+            $this->mirrorLogoToPublicDirs($fullPath, $filename);
             return '/portal-logos/' . $filename;
         }
 
@@ -85,14 +102,17 @@ class PortalAplikasiController extends Controller
                 $fullPath = $dir . '/' . $filename;
                 file_put_contents($fullPath, $webpData);
                 @chmod($fullPath, 0644);
+                $this->mirrorLogoToPublicDirs($fullPath, $filename);
                 return '/portal-logos/' . $filename;
             }
         }
 
         $fallbackExt = $extension ?: 'png';
         $filename = $uuid . '.' . $fallbackExt;
+        $fullPath = $dir . '/' . $filename;
         $file->move($dir, $filename);
-        @chmod($dir . '/' . $filename, 0644);
+        @chmod($fullPath, 0644);
+        $this->mirrorLogoToPublicDirs($fullPath, $filename);
         return '/portal-logos/' . $filename;
     }
 
@@ -103,9 +123,17 @@ class PortalAplikasiController extends Controller
         }
 
         if (str_starts_with($logoUrl, '/portal-logos/')) {
-            $fullPath = public_path(ltrim($logoUrl, '/'));
-            if (is_file($fullPath)) {
-                @unlink($fullPath);
+            $rel = ltrim($logoUrl, '/');
+            $paths = [
+                public_path($rel),
+                '/home/bpsp4112/public_html/' . $rel,
+                '/home/bpsp4112/public_html/simantu.bps3574.my.id/' . $rel,
+            ];
+
+            foreach ($paths as $targetPath) {
+                if (is_file($targetPath)) {
+                    @unlink($targetPath);
+                }
             }
             return;
         }
