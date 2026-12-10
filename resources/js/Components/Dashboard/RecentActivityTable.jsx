@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 
-const PER_HALAMAN = 6;
+const PER_HALAMAN = 10;
 
 const buatHalaman = (aktif, total) => {
     if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1);
@@ -36,7 +36,6 @@ export default function RecentActivityTable({ kegiatan = [] }) {
     const halamanAktif = Math.min(halaman, totalHalaman);
     const indeksAwal = (halamanAktif - 1) * PER_HALAMAN;
     const barisTampil = tersaring.slice(indeksAwal, indeksAwal + PER_HALAMAN);
-    const barisKosong = total > 0 ? Math.max(0, PER_HALAMAN - barisTampil.length) : 0;
 
     const sel = 'border-b border-r border-slate-200 last:border-r-0';
     const tombolHal =
@@ -75,10 +74,10 @@ export default function RecentActivityTable({ kegiatan = [] }) {
                 </div>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-x-auto">
+            <div className="min-h-0 flex-1 overflow-auto">
                 <table className="w-full min-w-[540px] border-collapse text-left text-xs text-slate-700">
-                    <thead>
-                        <tr className="h-9 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                    <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_rgb(226,232,240)]">
+                        <tr className="h-9 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                             <th className={`${sel} w-12 px-3 text-center`}>No</th>
                             <th className={`${sel} px-3`}>Nama Kegiatan</th>
                             <th className={`${sel} w-32 px-3 whitespace-nowrap`}>Tenggat</th>
@@ -87,45 +86,32 @@ export default function RecentActivityTable({ kegiatan = [] }) {
                     </thead>
                     <tbody>
                         {total > 0 ? (
-                            <>
-                                {barisTampil.map((giat, i) => (
-                                    <tr
-                                        key={giat.id ?? indeksAwal + i}
-                                        className="h-11 transition-colors odd:bg-white even:bg-slate-50/60 hover:bg-slate-100/80"
-                                    >
-                                        <td className={`${sel} px-3 text-center font-mono text-[11px] text-slate-500 tabular-nums`}>
-                                            {indeksAwal + i + 1}
-                                        </td>
-                                        <td className={`${sel} max-w-[260px] truncate px-3 font-medium text-slate-900`} title={giat.nama}>
-                                            {giat.nama || '-'}
-                                        </td>
-                                        <td className={`${sel} px-3 whitespace-nowrap tabular-nums text-slate-600`}>
-                                            {giat.tenggat || '-'}
-                                        </td>
-                                        <td className={`${sel} px-3 whitespace-nowrap`}>
-                                            <span className="inline-flex items-center font-medium text-slate-700">
-                                                <span
-                                                    className={`mr-2 h-1.5 w-1.5 rounded-full ${
-                                                        WARNA_STATUS[giat.status_color] || WARNA_STATUS.blue
-                                                    }`}
-                                                />
-                                                {giat.status || '-'}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                ))}
-                                {Array.from({ length: barisKosong }).map((_, i) => (
-                                    <tr
-                                        key={`kosong-${i}`}
-                                        className={`h-11 ${(barisTampil.length + i) % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'}`}
-                                    >
-                                        <td className={sel} />
-                                        <td className={sel} />
-                                        <td className={sel} />
-                                        <td className={sel} />
-                                    </tr>
-                                ))}
-                            </>
+                            barisTampil.map((giat, i) => (
+                                <tr
+                                    key={giat.id ?? indeksAwal + i}
+                                    className="h-10 transition-colors odd:bg-white even:bg-slate-50/60 hover:bg-slate-100/80"
+                                >
+                                    <td className={`${sel} px-3 text-center font-mono text-[11px] text-slate-500 tabular-nums`}>
+                                        {indeksAwal + i + 1}
+                                    </td>
+                                    <td className={`${sel} max-w-[260px] truncate px-3 font-medium text-slate-900`} title={giat.nama}>
+                                        {giat.nama || '-'}
+                                    </td>
+                                    <td className={`${sel} px-3 whitespace-nowrap tabular-nums text-slate-600`}>
+                                        {giat.tenggat || '-'}
+                                    </td>
+                                    <td className={`${sel} px-3 whitespace-nowrap`}>
+                                        <span className="inline-flex items-center font-medium text-slate-700">
+                                            <span
+                                                className={`mr-2 h-1.5 w-1.5 rounded-full ${
+                                                    WARNA_STATUS[giat.status_color] || WARNA_STATUS.blue
+                                                }`}
+                                            />
+                                            {giat.status || '-'}
+                                        </span>
+                                    </td>
+                                </tr>
+                            ))
                         ) : (
                             <tr className="h-44">
                                 <td colSpan={4} className="border-b border-slate-200 px-4 text-center text-xs text-slate-400">
@@ -137,7 +123,7 @@ export default function RecentActivityTable({ kegiatan = [] }) {
                 </table>
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 bg-white px-4 py-2.5">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-2.5">
                 <p className="text-xs font-medium text-slate-500 tabular-nums">
                     Menampilkan {total === 0 ? 0 : indeksAwal + 1} sampai {indeksAwal + barisTampil.length} dari {total} data
                 </p>
