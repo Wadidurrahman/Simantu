@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 
-export default function MasterMitra({ auth, mitras = [], usersMitra = [], filters = {} }) {
+export default function MasterMitra({ auth, mitras = [], filters = {} }) {
+    const { flash } = usePage().props;
     const [search, setSearch] = useState(filters.search || '');
     const [statusFilter, setStatusFilter] = useState(filters.status || '');
     const [modalOpen, setModalOpen] = useState(false);
@@ -10,7 +11,6 @@ export default function MasterMitra({ auth, mitras = [], usersMitra = [], filter
 
     const { data, setData, post, put, processing, errors, reset, clearErrors } = useForm({
         id_sobat: '',
-        user_id: '',
         nama: '',
         email: '',
         no_hp: '',
@@ -29,7 +29,6 @@ export default function MasterMitra({ auth, mitras = [], usersMitra = [], filter
         reset();
         setData({
             id_sobat: '',
-            user_id: '',
             nama: '',
             email: '',
             no_hp: '',
@@ -44,7 +43,6 @@ export default function MasterMitra({ auth, mitras = [], usersMitra = [], filter
         clearErrors();
         setData({
             id_sobat: item.id_sobat || '',
-            user_id: item.user_id || '',
             nama: item.nama || '',
             email: item.email || '',
             no_hp: item.no_hp || '',
@@ -68,7 +66,7 @@ export default function MasterMitra({ auth, mitras = [], usersMitra = [], filter
     };
 
     const handleDelete = (item) => {
-        if (confirm(`Hapus data mitra "${item.nama}"?`)) {
+        if (confirm(`Hapus data mitra "${item.nama}" beserta akun loginnya?`)) {
             router.delete(route('mitra.destroy', item.id));
         }
     };
@@ -78,6 +76,18 @@ export default function MasterMitra({ auth, mitras = [], usersMitra = [], filter
             <Head title="Master Mitra" />
 
             <div className="p-6 space-y-4">
+                {flash?.success && (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
+                        {flash.success}
+                    </div>
+                )}
+
+                {errors?.error && (
+                    <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
+                        {errors.error}
+                    </div>
+                )}
+
                 <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
                     <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
                         <div>
@@ -132,7 +142,7 @@ export default function MasterMitra({ auth, mitras = [], usersMitra = [], filter
                                     <th className="px-4 py-3 text-left">ID Sobat</th>
                                     <th className="px-4 py-3 text-left">Nama Lengkap</th>
                                     <th className="px-4 py-3 text-left">L/P</th>
-                                    <th className="px-4 py-3 text-left">Email & No. HP</th>
+                                    <th className="px-4 py-3 text-left">Email &amp; No. HP</th>
                                     <th className="px-4 py-3 text-left">Akun Login</th>
                                     <th className="px-4 py-3 text-center">Status</th>
                                     <th className="px-4 py-3 text-right">Aksi</th>
@@ -269,31 +279,28 @@ export default function MasterMitra({ auth, mitras = [], usersMitra = [], filter
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-600 mb-1">Email</label>
-                                    <input
-                                        type="email"
-                                        value={data.email}
-                                        onChange={(e) => setData('email', e.target.value)}
-                                        className="w-full border-slate-300 rounded-lg text-sm"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-600 mb-1">Tautkan Akun Login (Opsional)</label>
-                                    <select
-                                        value={data.user_id}
-                                        onChange={(e) => setData('user_id', e.target.value)}
-                                        className="w-full border-slate-300 rounded-lg text-sm"
-                                    >
-                                        <option value="">-- Tanpa Akun --</option>
-                                        {usersMitra.map((u) => (
-                                            <option key={u.id} value={u.id}>
-                                                {u.name} ({u.username})
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Email</label>
+                                <input
+                                    type="email"
+                                    value={data.email}
+                                    onChange={(e) => setData('email', e.target.value)}
+                                    className="w-full border-slate-300 rounded-lg text-sm"
+                                    placeholder="Opsional (digunakan sebagai kontak & identitas akun)"
+                                />
+                                {errors.email && <p className="text-xs text-red-600 mt-1">{errors.email}</p>}
+                            </div>
+
+                            <div className="rounded-lg border border-blue-100 bg-blue-50/70 px-3 py-2 text-xs text-blue-800">
+                                {editingItem?.akun_username ? (
+                                    <span>
+                                        Akun login tertaut: <strong className="font-mono">{editingItem.akun_username}</strong>
+                                    </span>
+                                ) : (
+                                    <span>
+                                        Akun login mitra akan dibuat otomatis saat disimpan menggunakan <strong>ID Sobat</strong> (atau email/nama) sebagai username dengan password awal <strong className="font-mono">12345678</strong>.
+                                    </span>
+                                )}
                             </div>
 
                             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">

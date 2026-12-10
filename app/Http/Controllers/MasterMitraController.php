@@ -4,11 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class MasterMitraController extends Controller
 {
+    private const DEFAULT_MITRA_PASSWORD = '12345678';
+
     public function index(Request $request)
     {
         $search = trim((string) $request->query('search', ''));
@@ -34,7 +39,8 @@ class MasterMitraController extends Controller
                 $q->where('m.nama', 'like', "%{$search}%")
                     ->orWhere('m.id_sobat', 'like', "%{$search}%")
                     ->orWhere('m.email', 'like', "%{$search}%")
-                    ->orWhere('m.no_hp', 'like', "%{$search}%");
+                    ->orWhere('m.no_hp', 'like', "%{$search}%")
+                    ->orWhere('u.username', 'like', "%{$search}%");
             });
         }
 
@@ -44,15 +50,8 @@ class MasterMitraController extends Controller
 
         $mitras = $query->orderBy('m.nama')->get();
 
-        $usersMitra = DB::table('users')
-            ->where('role', 'mitra')
-            ->select('id', 'name', 'username', 'email')
-            ->orderBy('name')
-            ->get();
-
         return Inertia::render('Mitra/MasterMitra', [
             'mitras' => $mitras,
-            'usersMitra' => $usersMitra,
             'filters' => [
                 'search' => $search,
                 'status' => $status,
@@ -64,7 +63,6 @@ class MasterMitraController extends Controller
     {
         $validated = $request->validate([
             'id_sobat' => ['nullable', 'string', 'max:30', Rule::unique('tb_mitra', 'id_sobat')],
-            'user_id' => ['nullable', 'integer', Rule::exists('users', 'id')],
             'nama' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
             'no_hp' => ['nullable', 'string', 'max:30'],
@@ -72,19 +70,33 @@ class MasterMitraController extends Controller
             'status' => ['required', Rule::in(['aktif', 'nonaktif'])],
         ]);
 
-        DB::table('tb_mitra')->insert([
-            'id_sobat' => $validated['id_sobat'] ?: null,
-            'user_id' => $validated['user_id'] ?: null,
-            'nama' => $validated['nama'],
-            'email' => $validated['email'] ?: null,
-            'no_hp' => $validated['no_hp'] ?: null,
-            'jenis_kelamin' => $validated['jenis_kelamin'] ?: null,
-            'status' => $validated['status'],
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $provisioned = DB::transaction(function () use ($validated) {
+            $account = $this->findOrCreateMitraUser(
+                $validated['nama'],
+                $validated['id_sobat'] ?? null,
+                $validated['email'] ?? null
+            );
 
-        return back()->with('success', 'Data mitra berhasil ditambahkan.');
+            DB::table('tb_mitra')->insert([
+                'id_sobat' => $validated['id_sobat'] ?: null,
+                'user_id' => $account['id'],
+                'nama' => $validated['nama'],
+                'email' => $validated['email'] ?: null,
+                'no_hp' => $validated['no_hp'] ?: null,
+                'jenis_kelamin' => $validated['jenis_kelamin'] ?: null,
+                'status' => $validated['status'],
+                'created_at' => now('Asia/Jakarta'),
+                'updated_at' => now('Asia/Jakarta'),
+            ]);
+
+            return $account;
+        });
+
+        $infoAkun = $provisioned['is_new']
+            ? " Akun login otomatis dibuat (Username: {$provisioned['username']}, Password awal: " . self::DEFAULT_MITRA_PASSWORD . ').'
+            : " Tertaut ke akun login: {$provisioned['username']}.";
+
+        return back()->with('success', 'Data mitra berhasil ditambahkan.' . $infoAkun);
     }
 
     public function update(Request $request, int $id)
@@ -94,7 +106,6 @@ class MasterMitraController extends Controller
 
         $validated = $request->validate([
             'id_sobat' => ['nullable', 'string', 'max:30', Rule::unique('tb_mitra', 'id_sobat')->ignore($id)],
-            'user_id' => ['nullable', 'integer', Rule::exists('users', 'id')],
             'nama' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
             'no_hp' => ['nullable', 'string', 'max:30'],
@@ -102,22 +113,60 @@ class MasterMitraController extends Controller
             'status' => ['required', Rule::in(['aktif', 'nonaktif'])],
         ]);
 
-        DB::table('tb_mitra')->where('id', $id)->update([
-            'id_sobat' => $validated['id_sobat'] ?: null,
-            'user_id' => $validated['user_id'] ?: null,
-            'nama' => $validated['nama'],
-            'email' => $validated['email'] ?: null,
-            'no_hp' => $validated['no_hp'] ?: null,
-            'jenis_kelamin' => $validated['jenis_kelamin'] ?: null,
-            'status' => $validated['status'],
-            'updated_at' => now(),
-        ]);
+        $provisioned = DB::transaction(function () use ($id, $mitra, $validated) {
+            $userId = $mitra->user_id;
+            $account = null;
 
-        return back()->with('success', 'Data mitra berhasil diperbarui.');
+            if ($userId) {
+                $userUpdates = [
+                    'name' => $validated['nama'],
+                    'updated_at' => now('Asia/Jakarta'),
+                ];
+                if (!empty($validated['email'])) {
+                    $emailDipakai = DB::table('users')
+                        ->where('email', $validated['email'])
+                        ->where('id', '!=', $userId)
+                        ->exists();
+                    if (!$emailDipakai) {
+                        $userUpdates['email'] = $validated['email'];
+                    }
+                }
+                DB::table('users')->where('id', $userId)->update($userUpdates);
+            } else {
+                $account = $this->findOrCreateMitraUser(
+                    $validated['nama'],
+                    $validated['id_sobat'] ?? null,
+                    $validated['email'] ?? null
+                );
+                $userId = $account['id'];
+            }
+
+            DB::table('tb_mitra')->where('id', $id)->update([
+                'id_sobat' => $validated['id_sobat'] ?: null,
+                'user_id' => $userId,
+                'nama' => $validated['nama'],
+                'email' => $validated['email'] ?: null,
+                'no_hp' => $validated['no_hp'] ?: null,
+                'jenis_kelamin' => $validated['jenis_kelamin'] ?: null,
+                'status' => $validated['status'],
+                'updated_at' => now('Asia/Jakarta'),
+            ]);
+
+            return $account;
+        });
+
+        $infoAkun = ($provisioned && $provisioned['is_new'])
+            ? " Akun login otomatis dibuat (Username: {$provisioned['username']}, Password awal: " . self::DEFAULT_MITRA_PASSWORD . ').'
+            : '';
+
+        return back()->with('success', 'Data mitra berhasil diperbarui.' . $infoAkun);
     }
 
     public function destroy(int $id)
     {
+        $mitra = DB::table('tb_mitra')->where('id', $id)->first();
+        abort_if(!$mitra, 404);
+
         $dipakai = DB::table('tb_kegiatan_petugas')->where('mitra_id', $id)->exists();
         if ($dipakai) {
             return back()->withErrors([
@@ -125,8 +174,110 @@ class MasterMitraController extends Controller
             ]);
         }
 
-        DB::table('tb_mitra')->where('id', $id)->delete();
+        DB::transaction(function () use ($id, $mitra) {
+            DB::table('tb_mitra')->where('id', $id)->delete();
+
+            if ($mitra->user_id) {
+                $masihDipakaiMitraLain = DB::table('tb_mitra')
+                    ->where('user_id', $mitra->user_id)
+                    ->exists();
+
+                if (!$masihDipakaiMitraLain) {
+                    DB::table('users')
+                        ->where('id', $mitra->user_id)
+                        ->where('role', 'mitra')
+                        ->delete();
+                }
+            }
+        });
 
         return back()->with('success', 'Data mitra berhasil dihapus.');
+    }
+
+    private function findOrCreateMitraUser(string $nama, ?string $idSobat, ?string $email): array
+    {
+        $cleanSobat = trim((string) $idSobat);
+        $cleanEmail = trim((string) $email);
+
+        if ($cleanSobat !== '') {
+            $existingBySobat = DB::table('users')
+                ->where('username', $cleanSobat)
+                ->where('role', 'mitra')
+                ->first();
+
+            if ($existingBySobat && !DB::table('tb_mitra')->where('user_id', $existingBySobat->id)->exists()) {
+                return [
+                    'id' => (int) $existingBySobat->id,
+                    'username' => $existingBySobat->username,
+                    'is_new' => false,
+                ];
+            }
+        }
+
+        if ($cleanEmail !== '') {
+            $existingByEmail = DB::table('users')
+                ->where('email', $cleanEmail)
+                ->where('role', 'mitra')
+                ->first();
+
+            if ($existingByEmail && !DB::table('tb_mitra')->where('user_id', $existingByEmail->id)->exists()) {
+                return [
+                    'id' => (int) $existingByEmail->id,
+                    'username' => $existingByEmail->username,
+                    'is_new' => false,
+                ];
+            }
+        }
+
+        $baseUsername = $cleanSobat !== ''
+            ? preg_replace('/[^a-zA-Z0-9._-]/', '', $cleanSobat)
+            : ($cleanEmail !== ''
+                ? Str::slug(Str::before($cleanEmail, '@'), '.')
+                : Str::slug($nama, '.'));
+
+        if ($baseUsername === '') {
+            $baseUsername = 'mitra';
+        }
+
+        $username = $baseUsername;
+        $counter = 1;
+        while (DB::table('users')->where('username', $username)->exists()) {
+            $username = "{$baseUsername}{$counter}";
+            $counter++;
+        }
+
+        $finalEmail = $cleanEmail !== '' && !DB::table('users')->where('email', $cleanEmail)->exists()
+            ? $cleanEmail
+            : "{$username}@mitra.bps3574.local";
+
+        while (DB::table('users')->where('email', $finalEmail)->exists()) {
+            $finalEmail = "{$username}_" . Str::random(4) . '@mitra.bps3574.local';
+        }
+
+        $userColumns = Schema::getColumnListing('users');
+        $payload = [
+            'name' => $nama,
+            'username' => $username,
+            'email' => $finalEmail,
+            'password' => Hash::make(self::DEFAULT_MITRA_PASSWORD),
+            'role' => 'mitra',
+            'created_at' => now('Asia/Jakarta'),
+            'updated_at' => now('Asia/Jakarta'),
+        ];
+
+        if (in_array('email_verified_at', $userColumns, true)) {
+            $payload['email_verified_at'] = now('Asia/Jakarta');
+        }
+        if (in_array('must_change_password', $userColumns, true)) {
+            $payload['must_change_password'] = true;
+        }
+
+        $newUserId = DB::table('users')->insertGetId($payload);
+
+        return [
+            'id' => (int) $newUserId,
+            'username' => $username,
+            'is_new' => true,
+        ];
     }
 }
