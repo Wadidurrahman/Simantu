@@ -1,9 +1,20 @@
 import { useState } from 'react';
 
+const resolveLogoSrc = (logo, version) => {
+    const raw = (logo || '').trim();
+    if (!raw) return '';
+    if (raw.startsWith('blob:') || raw.startsWith('data:')) return raw;
+    const normalized = /^https?:\/\//i.test(raw) || raw.startsWith('/') ? raw : `/${raw}`;
+    if (!version) return normalized;
+    const separator = normalized.includes('?') ? '&' : '?';
+    return `${normalized}${separator}v=${encodeURIComponent(version)}`;
+};
+
 export default function ApplicationCard({ application, categoryLabel, onMaintenanceClick }) {
-    const [failedLogo, setFailedLogo] = useState(null);
+    const [failedSrc, setFailedSrc] = useState(null);
     const isMaintenance = Boolean(application.is_maintenance);
     const isAvailable = Boolean(application.url) && !isMaintenance;
+    const logoSrc = resolveLogoSrc(application.logo, application.updated_at);
 
     return (
         <article className="group flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-lg hover:shadow-slate-200/60">
@@ -24,15 +35,16 @@ export default function ApplicationCard({ application, categoryLabel, onMaintena
                         aria-hidden="true"
                         className="flex h-16 w-full max-w-[140px] items-center justify-center text-lg font-black text-[#09182d] transition-transform duration-200 group-hover:scale-110"
                     >
-                        {application.logo && failedLogo !== application.logo ? (
+                        {logoSrc && failedSrc !== logoSrc ? (
                             <img
-                                src={application.logo}
+                                key={logoSrc}
+                                src={logoSrc}
                                 alt=""
                                 width="128"
                                 height="64"
                                 loading="lazy"
                                 decoding="async"
-                                onError={() => setFailedLogo(application.logo)}
+                                onError={() => setFailedSrc(logoSrc)}
                                 className="max-h-full max-w-full object-contain drop-shadow-[0_2px_6px_rgba(15,23,42,0.08)]"
                             />
                         ) : (
