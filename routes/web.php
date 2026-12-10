@@ -7,10 +7,11 @@ use App\Http\Controllers\KegiatanController;
 use App\Http\Controllers\KegiatanPetugasController;
 use App\Http\Controllers\MasterMitraController;
 use App\Http\Controllers\MitraKemitraanController;
+use App\Http\Controllers\MitraPortalController;
 use App\Http\Controllers\PegawaiController;
 use App\Http\Controllers\PenilaianKinerjaController;
-use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PortalAplikasiController;
+use App\Http\Controllers\PortalController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RealisasiKegiatanController;
 use App\Http\Controllers\RekapController;
@@ -18,10 +19,10 @@ use App\Http\Controllers\TimController;
 use App\Http\Controllers\TranslokAlokasiController;
 use App\Http\Controllers\TranslokDetailController;
 use App\Http\Controllers\TranslokMasterController;
-use App\Http\Controllers\MitraPortalController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function (\Illuminate\Http\Request $request) {
+Route::get('/', function (Request $request) {
     $host = strtolower($request->getHost());
 
     if (in_array($host, ['simantu.bps3574.my.id', 'www.simantu.bps3574.my.id'], true)) {
@@ -48,11 +49,13 @@ Route::middleware('auth')->group(function () {
             Route::delete('/{id}', [PortalAplikasiController::class, 'destroy'])->name('destroy');
         });
 
-        Route::get('/laporan/rekap', [RekapController::class, 'rekapHonor'])->name('laporan.rekap');
-        Route::get('/laporan/anggaran', [RekapController::class, 'monitoringAnggaran'])->name('laporan.anggaran');
-        Route::get('/laporan/dokumentasi-android', [DokumentasiAndroidController::class, 'index'])->name('laporan.dokumentasi-android');
-        Route::get('/laporan/dokumentasi-android/file/{id}', [DokumentasiAndroidController::class, 'downloadFile'])->name('laporan.dokumentasi-android.download');
-        Route::get('/laporan/dokumentasi-android/zip/{laporanId}', [DokumentasiAndroidController::class, 'downloadZip'])->name('laporan.dokumentasi-android.zip');
+        Route::prefix('laporan')->name('laporan.')->group(function () {
+            Route::get('/rekap', [RekapController::class, 'rekapHonor'])->name('rekap');
+            Route::get('/anggaran', [RekapController::class, 'monitoringAnggaran'])->name('anggaran');
+            Route::get('/dokumentasi-android', [DokumentasiAndroidController::class, 'index'])->name('dokumentasi-android');
+            Route::get('/dokumentasi-android/file/{id}', [DokumentasiAndroidController::class, 'downloadFile'])->name('dokumentasi-android.download');
+            Route::get('/dokumentasi-android/zip/{laporanId}', [DokumentasiAndroidController::class, 'downloadZip'])->name('dokumentasi-android.zip');
+        });
 
         Route::post('/kegiatan-petugas', [KegiatanPetugasController::class, 'store'])->name('kegiatan-petugas.store');
         Route::post('/kegiatan-petugas/copy', [KegiatanPetugasController::class, 'copyPenugasan'])->name('kegiatan-petugas.copy');
@@ -116,7 +119,9 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/pegawai/search-nip', [PegawaiController::class, 'searchNip'])->name('pegawai.search-nip');
         Route::resource('pegawai', PegawaiController::class)->except(['create', 'show', 'edit']);
+
         Route::resource('tim', TimController::class)->except(['create', 'show', 'edit']);
+        Route::post('/tim/{id}/anggota', [TimController::class, 'syncAnggota'])->name('tim.anggota.sync');
 
         Route::prefix('penilaian')->name('penilaian.')->group(function () {
             Route::get('/input', [PenilaianKinerjaController::class, 'input'])->name('input');
@@ -127,4 +132,4 @@ Route::middleware('auth')->group(function () {
     });
 });
 
-require __DIR__.'/auth.php';
+require __DIR__ . '/auth.php';
