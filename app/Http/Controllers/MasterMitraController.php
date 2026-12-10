@@ -74,7 +74,10 @@ class MasterMitraController extends Controller
             $account = $this->findOrCreateMitraUser(
                 $validated['nama'],
                 $validated['id_sobat'] ?? null,
-                $validated['email'] ?? null
+                $validated['email'] ?? null,
+                $validated['no_hp'] ?? null,
+                $validated['jenis_kelamin'] ?? null,
+                $validated['status']
             );
 
             DB::table('tb_mitra')->insert([
@@ -120,6 +123,9 @@ class MasterMitraController extends Controller
             if ($userId) {
                 $userUpdates = [
                     'name' => $validated['nama'],
+                    'jenis_kelamin' => $validated['jenis_kelamin'] ?: null,
+                    'no_hp' => $validated['no_hp'] ?: null,
+                    'status' => $validated['status'],
                     'updated_at' => now('Asia/Jakarta'),
                 ];
                 if (!empty($validated['email'])) {
@@ -129,6 +135,9 @@ class MasterMitraController extends Controller
                         ->exists();
                     if (!$emailDipakai) {
                         $userUpdates['email'] = $validated['email'];
+                        if (Schema::hasColumn('users', 'verifikasi_email')) {
+                            $userUpdates['verifikasi_email'] = $validated['email'];
+                        }
                     }
                 }
                 DB::table('users')->where('id', $userId)->update($userUpdates);
@@ -136,7 +145,10 @@ class MasterMitraController extends Controller
                 $account = $this->findOrCreateMitraUser(
                     $validated['nama'],
                     $validated['id_sobat'] ?? null,
-                    $validated['email'] ?? null
+                    $validated['email'] ?? null,
+                    $validated['no_hp'] ?? null,
+                    $validated['jenis_kelamin'] ?? null,
+                    $validated['status']
                 );
                 $userId = $account['id'];
             }
@@ -194,8 +206,14 @@ class MasterMitraController extends Controller
         return back()->with('success', 'Data mitra berhasil dihapus.');
     }
 
-    private function findOrCreateMitraUser(string $nama, ?string $idSobat, ?string $email): array
-    {
+    private function findOrCreateMitraUser(
+        string $nama,
+        ?string $idSobat,
+        ?string $email,
+        ?string $noHp = null,
+        ?string $jenisKelamin = null,
+        string $status = 'aktif'
+    ): array {
         $cleanSobat = trim((string) $idSobat);
         $cleanEmail = trim((string) $email);
 
@@ -259,19 +277,23 @@ class MasterMitraController extends Controller
             'username' => $username,
             'email' => $finalEmail,
             'password' => Hash::make(self::DEFAULT_MITRA_PASSWORD),
+            'jenis_kelamin' => $jenisKelamin ?: null,
             'role' => 'mitra',
-            'verifikasi_email' => 1,
-            'must_change_password' => 1,
+            'nip' => $cleanSobat !== '' ? $cleanSobat : null,
+            'no_hp' => $noHp ?: null,
+            'status' => $status,
             'created_at' => now('Asia/Jakarta'),
             'updated_at' => now('Asia/Jakarta'),
         ];
 
-        $userColumns = array_map('strtolower', Schema::getColumnListing('users'));
-        if (in_array('email_verified_at', $userColumns, true)) {
+        if (Schema::hasColumn('users', 'verifikasi_email')) {
+            $payload['verifikasi_email'] = $finalEmail;
+        }
+        if (Schema::hasColumn('users', 'email_verified_at')) {
             $payload['email_verified_at'] = now('Asia/Jakarta');
         }
-        if (!in_array('verifikasi_email', $userColumns, true)) {
-            unset($payload['verifikasi_email']);
+        if (Schema::hasColumn('users', 'must_change_password')) {
+            $payload['must_change_password'] = 1;
         }
 
         $newUserId = DB::table('users')->insertGetId($payload);
