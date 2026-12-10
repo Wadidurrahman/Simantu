@@ -1,13 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
-import { Plus, Search, Pencil, Trash2, X, AlertTriangle, RotateCcw, Columns3, ChevronDown, Check } from 'lucide-react';
+import {
+    Plus,
+    Search,
+    Pencil,
+    Trash2,
+    X,
+    AlertTriangle,
+    RotateCcw,
+    Columns3,
+    ChevronDown,
+    Check,
+    Users,
+} from 'lucide-react';
 
 const ALL_COLUMNS = [
     { key: 'tahun', label: 'Tahun', defaultVisible: true },
     { key: 'id_tim', label: 'ID Tim', defaultVisible: true },
     { key: 'nama_tim', label: 'Nama Tim', defaultVisible: true },
     { key: 'ketua_tim', label: 'Ketua Tim', defaultVisible: true },
+    { key: 'anggota', label: 'Anggota Tim', defaultVisible: true },
 ];
 
 function NamaTimCombobox({ value, onChange, options = [], placeholder, fieldClass }) {
@@ -124,6 +137,13 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
     const [deleteProcessing, setDeleteProcessing] = useState(false);
     const [deleteError, setDeleteError] = useState('');
 
+    // State modal Kelola Anggota Tim
+    const [memberTeam, setMemberTeam] = useState(null);
+    const [memberSearch, setMemberSearch] = useState('');
+    const [selectedMembers, setSelectedMembers] = useState([]);
+    const [memberSaving, setMemberSaving] = useState(false);
+    const [memberError, setMemberError] = useState('');
+
     const { data, setData, post, put, processing, errors, clearErrors } = useForm({
         nama_tim: '',
         ketua_id: '',
@@ -143,10 +163,14 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
         const keyword = search.trim().toLowerCase();
         if (!keyword) return teams;
 
-        return teams.filter((item) =>
-            [item.tahun, item.id, item.nama_tim, item.nama_ketua, item.nip_ketua]
-                .some((val) => String(val ?? '').toLowerCase().includes(keyword))
-        );
+        return teams.filter((item) => {
+            const anggotaNames = Array.isArray(item.anggota_list)
+                ? item.anggota_list.map((a) => `${a.name} ${a.nip || ''}`).join(' ')
+                : '';
+
+            return [item.tahun, item.id, item.nama_tim, item.nama_ketua, item.nip_ketua, anggotaNames]
+                .some((val) => String(val ?? '').toLowerCase().includes(keyword));
+        });
     }, [teams, search]);
 
     const activeColumns = useMemo(
@@ -223,6 +247,79 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
         });
     };
 
+    // Handler Kelola Anggota Tim
+    const openMemberModal = (team) => {
+        setMemberTeam(team);
+        setMemberSearch('');
+        setMemberError('');
+        setSelectedMembers(
+            Array.isArray(team.anggota_ids)
+                ? team.anggota_ids.map((id) => Number(id))
+                : []
+        );
+    };
+
+    const closeMemberModal = () => {
+        if (memberSaving) return;
+        setMemberTeam(null);
+        setMemberSearch('');
+        setMemberError('');
+    };
+
+    const candidatePegawai = useMemo(() => {
+        if (!memberTeam) return [];
+        const ketuaId = Number(memberTeam.ketua_id || 0);
+        return pegawai.filter((p) => Number(p.id) !== ketuaId);
+    }, [pegawai, memberTeam]);
+
+    // const filteredCandidates = useMemo(() => {
+    //     const keyword = memberSearch.trim().toLowerCase();
+    //     if (!keyword) return candidatePegawai;
+    //     return candidatePegawai.filter((p) =>
+    //         [p.name, p.nip, p.role].some((v) => String(v ?? '').toLowerCase().includes(keyword))
+    //     );
+    // }, [candidatePegawai, memberSearch]);
+
+    const toggleMember = (pegawaiId) => {
+        const idNum = Number(pegawaiId);
+        setSelectedMembers((prev) =>
+            prev.includes(idNum) ? prev.filter((id) => id !== idNum) : [...prev, idNum]
+        );
+    };
+
+    const selectAllFiltered = () => {
+        const filteredIds = filteredCandidates.map((p) => Number(p.id));
+        setSelectedMembers((prev) => Array.from(new Set([...prev, ...filteredIds])));
+    };
+
+    const clearAllMembers = () => {
+        setSelectedMembers([]);
+    };
+
+    const saveMembers = (e) => {
+        e.preventDefault();
+        if (!memberTeam || memberSaving) return;
+
+        setMemberSaving(true);
+        setMemberError('');
+
+        router.post(
+            route('tim.anggota.sync', memberTeam.id),
+            { pegawai_ids: selectedMembers },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setMemberTeam(null);
+                    setMemberSearch('');
+                },
+                onError: (err) => {
+                    setMemberError(Object.values(err || {}).join(' ') || 'Gagal menyimpan anggota tim.');
+                },
+                onFinish: () => setMemberSaving(false),
+            }
+        );
+    };
+
     const fieldClass = 'w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-600 focus:ring-1 focus:ring-blue-600';
     const labelClass = 'mb-1 block text-xs font-semibold text-slate-700';
 
@@ -234,7 +331,7 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
                         <h1 className="text-base font-semibold tracking-tight text-slate-900">Master Tim</h1>
-                        <p className="mt-0.5 text-xs text-slate-500">Pengelolaan struktur tim kerja dan ketua tim tahun {tahun}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">Pengelolaan struktur tim kerja, ketua tim, dan anggota tim tahun {tahun}</p>
                     </div>
 
                     {canManage && (
@@ -256,7 +353,7 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
                             <input
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Cari ID tim, nama tim, atau ketua tim..."
+                                placeholder="Cari ID tim, nama tim, ketua, atau anggota..."
                                 className={`${fieldClass} pl-8`}
                             />
                         </div>
@@ -333,7 +430,7 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
                                             {col.label}
                                         </th>
                                     ))}
-                                    {canManage && <th className="w-24 px-3 py-2.5 text-center whitespace-nowrap">Aksi</th>}
+                                    {canManage && <th className="w-36 px-3 py-2.5 text-center whitespace-nowrap">Aksi</th>}
                                 </tr>
                             </thead>
 
@@ -345,70 +442,111 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
                                         </td>
                                     </tr>
                                 ) : (
-                                    filtered.map((item, idx) => (
-                                        <tr key={item.id} className="transition-colors hover:bg-slate-50/80">
-                                            <td className="px-3 py-2.5 text-center font-mono text-[11px] font-semibold text-slate-500 whitespace-nowrap">
-                                                {idx + 1}
-                                            </td>
-                                            {activeColumns.map((col) => {
-                                                if (col.key === 'tahun') {
-                                                    return (
-                                                        <td key={col.key} className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">
-                                                            {item.tahun}
-                                                        </td>
-                                                    );
-                                                }
-                                                if (col.key === 'id_tim') {
-                                                    return (
-                                                        <td key={col.key} className="px-3 py-2.5 font-mono font-semibold text-blue-700 whitespace-nowrap">
-                                                            {item.id}
-                                                        </td>
-                                                    );
-                                                }
-                                                if (col.key === 'nama_tim') {
-                                                    return (
-                                                        <td key={col.key} className="px-3 py-2.5 font-semibold text-slate-900">
-                                                            {item.nama_tim}
-                                                        </td>
-                                                    );
-                                                }
-                                                if (col.key === 'ketua_tim') {
-                                                    return (
-                                                        <td key={col.key} className="px-3 py-2.5">
-                                                            <p className="font-medium text-slate-800">{item.nama_ketua || '-'}</p>
-                                                            {item.nip_ketua && (
-                                                                <p className="mt-0.5 font-mono text-[11px] text-slate-500">{item.nip_ketua}</p>
-                                                            )}
-                                                        </td>
-                                                    );
-                                                }
-                                                return null;
-                                            })}
+                                    filtered.map((item, idx) => {
+                                        const anggotaList = Array.isArray(item.anggota_list) ? item.anggota_list : [];
+                                        const jumlahAnggota = Number(item.jumlah_anggota ?? anggotaList.length);
 
-                                            {canManage && (
-                                                <td className="px-3 py-2.5 whitespace-nowrap">
-                                                    <div className="flex items-center justify-center gap-1">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => openEdit(item)}
-                                                            title="Edit Tim"
-                                                            className="rounded p-1 text-slate-600 hover:bg-slate-100"
-                                                        >
-                                                            <Pencil size={14} />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => { setDeleteError(''); setDeleting(item); }}
-                                                            title="Hapus Tim"
-                                                            className="rounded p-1 text-rose-600 hover:bg-rose-50"
-                                                        >
-                                                            <Trash2 size={14} />
-                                                        </button>
-                                                    </div>
+                                        return (
+                                            <tr key={item.id} className="transition-colors hover:bg-slate-50/80">
+                                                <td className="px-3 py-2.5 text-center font-mono text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                                                    {idx + 1}
                                                 </td>
-                                            )}
-                                        </tr>
-                                    ))
+                                                {activeColumns.map((col) => {
+                                                    if (col.key === 'tahun') {
+                                                        return (
+                                                            <td key={col.key} className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">
+                                                                {item.tahun}
+                                                            </td>
+                                                        );
+                                                    }
+                                                    if (col.key === 'id_tim') {
+                                                        return (
+                                                            <td key={col.key} className="px-3 py-2.5 font-mono font-semibold text-blue-700 whitespace-nowrap">
+                                                                {item.id}
+                                                            </td>
+                                                        );
+                                                    }
+                                                    if (col.key === 'nama_tim') {
+                                                        return (
+                                                            <td key={col.key} className="px-3 py-2.5 font-semibold text-slate-900">
+                                                                {item.nama_tim}
+                                                            </td>
+                                                        );
+                                                    }
+                                                    if (col.key === 'ketua_tim') {
+                                                        return (
+                                                            <td key={col.key} className="px-3 py-2.5">
+                                                                <p className="font-medium text-slate-800">{item.nama_ketua || '-'}</p>
+                                                                {item.nip_ketua && (
+                                                                    <p className="mt-0.5 font-mono text-[11px] text-slate-500">{item.nip_ketua}</p>
+                                                                )}
+                                                            </td>
+                                                        );
+                                                    }
+                                                    if (col.key === 'anggota') {
+                                                        return (
+                                                            <td key={col.key} className="px-3 py-2.5">
+                                                                {jumlahAnggota === 0 ? (
+                                                                    <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                                                                        Belum ada anggota
+                                                                    </span>
+                                                                ) : (
+                                                                    <div className="flex flex-wrap items-center gap-1">
+                                                                        {anggotaList.slice(0, 2).map((a) => (
+                                                                            <span
+                                                                                key={a.id}
+                                                                                className="inline-flex rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                                                                            >
+                                                                                {a.name}
+                                                                            </span>
+                                                                        ))}
+                                                                        {jumlahAnggota > 2 && (
+                                                                            <span className="inline-flex rounded bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+                                                                                +{jumlahAnggota - 2} lainnya
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                )}
+                                                            </td>
+                                                        );
+                                                    }
+                                                    return null;
+                                                })}
+
+                                                {canManage && (
+                                                    <td className="px-3 py-2.5 whitespace-nowrap">
+                                                        <div className="flex items-center justify-center gap-1.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openMemberModal(item)}
+                                                                title="Kelola Anggota Tim"
+                                                                className="inline-flex h-7 items-center gap-1 rounded-md border border-blue-200 bg-blue-50/70 px-2 text-[11px] font-semibold text-blue-700 transition hover:bg-blue-100"
+                                                            >
+                                                                <Users size={13} />
+                                                                <span>{jumlahAnggota}</span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openEdit(item)}
+                                                                title="Edit Tim"
+                                                                className="rounded p-1 text-slate-600 hover:bg-slate-100"
+                                                            >
+                                                                <Pencil size={14} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => { setDeleteError(''); setDeleting(item); }}
+                                                                title="Hapus Tim"
+                                                                className="rounded p-1 text-rose-600 hover:bg-rose-50"
+                                                            >
+                                                                <Trash2 size={14} />
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                )}
+                                            </tr>
+                                        );
+                                    })
                                 )}
                             </tbody>
                         </table>
@@ -483,6 +621,124 @@ export default function Index({ teams = [], daftarNamaTim = [], pegawai = [], ta
                                 </button>
                                 <button type="submit" disabled={processing} className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
                                     {processing ? 'Menyimpan...' : 'Simpan Tim'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {memberTeam && canManage && (
+                <div className="fixed inset-0 z-[105] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+                    <div className="flex max-h-[88vh] w-full max-w-lg flex-col rounded-lg border border-slate-200 bg-white shadow-xl">
+                        <div className="flex items-start justify-between border-b border-slate-200 px-5 py-3.5">
+                            <div>
+                                <h2 className="text-sm font-semibold text-slate-900">
+                                    Kelola Anggota Tim: {memberTeam.nama_tim}
+                                </h2>
+                                <p className="mt-0.5 text-xs text-slate-500">
+                                    Ketua Tim: <strong className="text-slate-700">{memberTeam.nama_ketua || '-'}</strong> · {selectedMembers.length} anggota dipilih
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                disabled={memberSaving}
+                                onClick={closeMemberModal}
+                                className="rounded p-1.5 text-slate-400 hover:bg-slate-100"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <form onSubmit={saveMembers} className="flex min-h-0 flex-1 flex-col">
+                            <div className="space-y-2.5 border-b border-slate-200 p-4">
+                                <div className="relative">
+                                    <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                                    <input
+                                        type="text"
+                                        value={memberSearch}
+                                        onChange={(e) => setMemberSearch(e.target.value)}
+                                        placeholder="Cari nama atau NIP pegawai..."
+                                        className={`${fieldClass} pl-8`}
+                                    />
+                                </div>
+
+                                <div className="flex items-center justify-between text-[11px]">
+                                    <span className="text-slate-500">
+                                        Menampilkan {filteredCandidates.length} pegawai tersedia
+                                    </span>
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={selectAllFiltered}
+                                            className="font-semibold text-blue-600 hover:underline"
+                                        >
+                                            Pilih Semua
+                                        </button>
+                                        <span className="text-slate-300">|</span>
+                                        <button
+                                            type="button"
+                                            onClick={clearAllMembers}
+                                            className="font-semibold text-slate-500 hover:text-rose-600 hover:underline"
+                                        >
+                                            Kosongkan
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {memberError && (
+                                    <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                                        {memberError}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto px-4 py-1">
+                                {filteredCandidates.length === 0 ? (
+                                    <p className="py-8 text-center text-xs text-slate-400">
+                                        Tidak ada pegawai yang sesuai pencarian.
+                                    </p>
+                                ) : (
+                                    filteredCandidates.map((p) => {
+                                        const checked = selectedMembers.includes(Number(p.id));
+                                        return (
+                                            <label
+                                                key={p.id}
+                                                className={`flex cursor-pointer items-center gap-2.5 py-2.5 text-xs transition ${
+                                                    checked ? 'bg-blue-50/40' : 'hover:bg-slate-50'
+                                                }`}
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={checked}
+                                                    onChange={() => toggleMember(p.id)}
+                                                    className="h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                                />
+                                                <div className="min-w-0">
+                                                    <p className="truncate font-semibold text-slate-800">{p.name}</p>
+                                                    <p className="font-mono text-[11px] text-slate-500">{p.nip || '-'}</p>
+                                                </div>
+                                            </label>
+                                        );
+                                    })
+                                )}
+                            </div>
+
+                            <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50/60 px-5 py-3">
+                                <button
+                                    type="button"
+                                    disabled={memberSaving}
+                                    onClick={closeMemberModal}
+                                    className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={memberSaving}
+                                    className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                                >
+                                    {memberSaving ? 'Menyimpan...' : `Simpan Anggota (${selectedMembers.length})`}
                                 </button>
                             </div>
                         </form>

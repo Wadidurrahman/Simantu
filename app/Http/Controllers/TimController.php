@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Tim;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,18 +12,57 @@ use Inertia\Response;
 
 class TimController extends Controller
 {
+    private function isAdminOrOperator(?object $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+        $role = strtolower((string) ($user->effective_role ?? $user->role ?? ''));
+        return in_array($role, ['super_admin', 'superadmin', 'admin', 'operator'], true);
+    }
+
+    private function canManageTim(?object $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+        $role = strtolower((string) ($user->effective_role ?? $user->role ?? ''));
+        return in_array($role, ['super_admin', 'superadmin', 'admin', 'operator', 'ketua_tim'], true);
+    }
+
+    private function canManageMembersForTeam(?object $user, object $tim): bool
+    {
+        if (!$user) {
+            return false;
+        }
+        if ($this->isAdminOrOperator($user)) {
+            return true;
+        }
+        return (int) ($tim->ketua_id ?? 0) === (int) $user->id;
+    }
+
+    private function tahunAktif(Request $request): string
+    {
+        $sekarang = now('Asia/Jakarta')->year;
+        $tahun = (int) $request->session()->get('tahun_aktif', $sekarang);
+
+        if (!$request->session()->has('tahun_aktif') || $tahun < 2020 || $tahun > $sekarang + 1) {
+            $tahun = $sekarang;
+            $request->session()->put('tahun_aktif', $tahun);
+        }
+
+        return (string) $tahun;
+    }
+
     public function index(Request $request): Response
     {
-        $this->otorisasiLihat($request);
-
         $tahun = $this->tahunAktif($request);
-        $pengguna = $request->user();
+        $user = $request->user();
 
-        $teams = Tim::query()
-            ->from('tb_tim as t')
+        $teamsRaw = DB::table('tb_tim as t')
             ->leftJoin('users as u', 'u.id', '=', 't.ketua_id')
-            ->where('t.tahun', (string) $tahun)
-            ->orderBy('t.id')
+            ->where('t.tahun', $tahun)
+            ->orderBy('t.nama_tim')
             ->get([
                 't.id',
                 't.tahun',
@@ -34,7 +72,40 @@ class TimController extends Controller
                 'u.nip as nip_ketua',
             ]);
 
-        $daftarNamaTim = Tim::query()
+        $anggotaByTim = collect();
+        if (Schema::hasTable('tb_anggota_tim') && $teamsRaw->isNotEmpty()) {
+            $anggotaByTim = DB::table('tb_anggota_tim as a')
+                ->join('users as u', 'u.id', '=', 'a.pegawai_id')
+                ->whereIn('a.tim_id', $teamsRaw->pluck('id'))
+                ->orderBy('u.name')
+                ->get([
+                    'a.tim_id',
+                    'u.id',
+                    'u.name',
+                    'u.nip',
+                ])
+                ->groupBy('tim_id');
+        }
+
+        $teams = $teamsRaw->map(function ($tim) use ($anggotaByTim, $user) {
+            $anggota = $anggotaByTim->get($tim->id, collect())
+                ->map(fn ($a) => [
+                    'id' => (int) $a->id,
+                    'name' => $a->name,
+                    'nip' => $a->nip,
+                ])
+                ->values()
+                ->all();
+
+            $tim->anggota_list = $anggota;
+            $tim->anggota_ids = array_column($anggota, 'id');
+            $tim->jumlah_anggota = count($anggota);
+            $tim->can_manage_members = $this->canManageMembersForTeam($user, $tim);
+
+            return $tim;
+        })->values();
+
+        $daftarNamaTim = DB::table('tb_tim')
             ->whereNotNull('nama_tim')
             ->where('nama_tim', '!=', '')
             ->distinct()
@@ -43,129 +114,159 @@ class TimController extends Controller
             ->values();
 
         $pegawai = DB::table('users')
-            ->where('status', 'aktif')
-            ->where('role', '!=', 'mitra')
+            ->whereIn('role', ['super_admin', 'admin', 'pimpinan', 'operator', 'ketua_tim', 'pegawai'])
+            ->where('is_active', 1)
             ->orderBy('name')
-            ->get(['id', 'name', 'nip', 'role']);
+            ->get(['id', 'name', 'nip']);
 
         return Inertia::render('Tim/Index', [
             'teams' => $teams,
             'daftarNamaTim' => $daftarNamaTim,
             'pegawai' => $pegawai,
-            'tahun' => $tahun,
-            'canManage' => in_array($pengguna->role, ['super_admin', 'operator'], true),
+            'tahun' => (int) $tahun,
+            'canManage' => $this->canManageTim($user),
+            'canManageAnyMembers' => $teams->contains(fn ($t) => $t->can_manage_members),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $this->otorisasiKelola($request);
+        abort_unless($this->canManageTim($request->user()), 403);
         $tahun = $this->tahunAktif($request);
 
-        $request->merge([
-            'nama_tim' => trim((string) $request->input('nama_tim', '')),
-        ]);
-
-        $data = $request->validate([
+        $validated = $request->validate([
             'nama_tim' => [
                 'required',
                 'string',
                 'max:150',
-                Rule::unique('tb_tim', 'nama_tim')->where('tahun', (string) $tahun),
+                Rule::unique('tb_tim', 'nama_tim')->where(fn ($q) => $q->where('tahun', $tahun)),
             ],
             'ketua_id' => ['required', 'integer', 'exists:users,id'],
+        ], [
+            'nama_tim.unique' => "Nama tim sudah terdaftar pada tahun {$tahun}.",
+            'ketua_id.required' => 'Ketua tim wajib dipilih.',
         ]);
 
-        $payload = [
-            'tahun' => (string) $tahun,
-            'nama_tim' => $data['nama_tim'],
-            'ketua_id' => (int) $data['ketua_id'],
-        ];
+        DB::table('tb_tim')->insert([
+            'tahun' => $tahun,
+            'nama_tim' => trim($validated['nama_tim']),
+            'ketua_id' => (int) $validated['ketua_id'],
+            'created_at' => now('Asia/Jakarta'),
+            'updated_at' => now('Asia/Jakarta'),
+        ]);
 
-        if (Schema::hasColumn('tb_tim', 'status')) {
-            $payload['status'] = 'aktif';
-        }
-
-        Tim::create($payload);
-
-        return back()->with('success', 'Master Tim berhasil ditambahkan.');
+        return back()->with('success', 'Master tim berhasil ditambahkan.');
     }
 
     public function update(Request $request, int $id): RedirectResponse
     {
-        $this->otorisasiKelola($request);
+        abort_unless($this->canManageTim($request->user()), 403);
         $tahun = $this->tahunAktif($request);
 
-        $tim = Tim::tahun($tahun)->findOrFail($id);
+        $tim = DB::table('tb_tim')->where('id', $id)->where('tahun', $tahun)->first();
+        abort_unless($tim, 404);
 
-        $request->merge([
-            'nama_tim' => trim((string) $request->input('nama_tim', '')),
-        ]);
-
-        $data = $request->validate([
+        $validated = $request->validate([
             'nama_tim' => [
                 'required',
                 'string',
                 'max:150',
-                Rule::unique('tb_tim', 'nama_tim')->where('tahun', (string) $tahun)->ignore($tim->id),
+                Rule::unique('tb_tim', 'nama_tim')
+                    ->where(fn ($q) => $q->where('tahun', $tahun))
+                    ->ignore($id),
             ],
             'ketua_id' => ['required', 'integer', 'exists:users,id'],
+        ], [
+            'nama_tim.unique' => "Nama tim sudah terdaftar pada tahun {$tahun}.",
+            'ketua_id.required' => 'Ketua tim wajib dipilih.',
         ]);
 
-        $tim->update([
-            'nama_tim' => $data['nama_tim'],
-            'ketua_id' => (int) $data['ketua_id'],
+        $ketuaBaruId = (int) $validated['ketua_id'];
+
+        DB::transaction(function () use ($id, $validated, $ketuaBaruId) {
+            DB::table('tb_tim')->where('id', $id)->update([
+                'nama_tim' => trim($validated['nama_tim']),
+                'ketua_id' => $ketuaBaruId,
+                'updated_at' => now('Asia/Jakarta'),
+            ]);
+
+            if (Schema::hasTable('tb_anggota_tim')) {
+                DB::table('tb_anggota_tim')
+                    ->where('tim_id', $id)
+                    ->where('pegawai_id', $ketuaBaruId)
+                    ->delete();
+            }
+        });
+
+        return back()->with('success', 'Master tim berhasil diperbarui.');
+    }
+
+    public function syncAnggota(Request $request, int $id): RedirectResponse
+    {
+        $tahun = $this->tahunAktif($request);
+
+        $tim = DB::table('tb_tim')->where('id', $id)->where('tahun', $tahun)->first();
+        abort_unless($tim, 404);
+        abort_unless($this->canManageMembersForTeam($request->user(), $tim), 403);
+
+        $validated = $request->validate([
+            'pegawai_ids' => ['nullable', 'array'],
+            'pegawai_ids.*' => ['integer', 'exists:users,id'],
         ]);
 
-        return back()->with('success', 'Master Tim berhasil diperbarui.');
+        $ketuaId = (int) ($tim->ketua_id ?? 0);
+        $pegawaiIds = collect($validated['pegawai_ids'] ?? [])
+            ->map(fn ($val) => (int) $val)
+            ->filter(fn ($val) => $val > 0 && $val !== $ketuaId)
+            ->unique()
+            ->values();
+
+        DB::transaction(function () use ($id, $pegawaiIds) {
+            DB::table('tb_anggota_tim')->where('tim_id', $id)->delete();
+
+            if ($pegawaiIds->isNotEmpty()) {
+                $now = now('Asia/Jakarta');
+                $rows = $pegawaiIds->map(fn ($pegawaiId) => [
+                    'tim_id' => $id,
+                    'pegawai_id' => $pegawaiId,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ])->all();
+
+                DB::table('tb_anggota_tim')->insert($rows);
+            }
+        });
+
+        return back()->with('success', "Daftar anggota tim {$tim->nama_tim} berhasil diperbarui ({$pegawaiIds->count()} anggota).");
     }
 
     public function destroy(Request $request, int $id): RedirectResponse
     {
-        $this->otorisasiKelola($request);
+        abort_unless($this->canManageTim($request->user()), 403);
         $tahun = $this->tahunAktif($request);
 
-        $tim = Tim::tahun($tahun)->findOrFail($id);
+        $tim = DB::table('tb_tim')->where('id', $id)->where('tahun', $tahun)->first();
+        abort_unless($tim, 404);
 
-        $dipakaiTranslok = Schema::hasTable('tb_translok_master') &&
-            DB::table('tb_translok_master')->where('tim_id', $tim->id)->exists();
+        $dipakaiKegiatan = Schema::hasTable('tb_kegiatan_translok')
+            && DB::table('tb_kegiatan_translok')->where('tim_id', $id)->exists();
 
-        $dipakaiKegiatan = Schema::hasTable('tb_kegiatan_translok') &&
-            $tim->kegiatan()->exists();
+        $dipakaiTranslok = Schema::hasTable('tb_translok_master')
+            && DB::table('tb_translok_master')->where('tim_id', $id)->exists();
 
-        abort_if(
-            $dipakaiTranslok || $dipakaiKegiatan,
-            422,
-            'Tim tidak dapat dihapus karena masih digunakan pada data kegiatan atau translok.'
-        );
+        if ($dipakaiKegiatan || $dipakaiTranslok) {
+            return back()->withErrors([
+                'delete' => 'Tim tidak dapat dihapus karena sudah terhubung dengan data kegiatan atau pagu translok.',
+            ]);
+        }
 
-        $tim->delete();
+        DB::transaction(function () use ($id) {
+            if (Schema::hasTable('tb_anggota_tim')) {
+                DB::table('tb_anggota_tim')->where('tim_id', $id)->delete();
+            }
+            DB::table('tb_tim')->where('id', $id)->delete();
+        });
 
-        return back()->with('success', 'Master Tim berhasil dihapus.');
-    }
-
-    private function tahunAktif(Request $request): int
-    {
-        $tahun = (int) $request->session()->get('tahun_aktif', 0);
-        abort_unless($tahun >= 2020 && $tahun <= now('Asia/Jakarta')->year + 1, 403);
-        return $tahun;
-    }
-
-    private function otorisasiLihat(Request $request): void
-    {
-        abort_unless(
-            $request->user()->status === 'aktif' &&
-            in_array($request->user()->role, ['super_admin', 'pimpinan', 'operator', 'ketua_tim'], true),
-            403
-        );
-    }
-
-    private function otorisasiKelola(Request $request): void
-    {
-        abort_unless(
-            $request->user()->status === 'aktif' &&
-            in_array($request->user()->role, ['super_admin', 'operator'], true),
-            403
-        );
+        return back()->with('success', 'Master tim berhasil dihapus.');
     }
 }
