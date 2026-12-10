@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PortalPromosi;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -34,6 +35,20 @@ class PortalController extends Controller
                     $item->is_maintenance = (bool) ($item->is_maintenance ?? false);
                     return $item;
                 })
+            : collect();
+
+        $promotions = Schema::hasTable('tb_portal_promosi')
+            ? PortalPromosi::tayang()
+                ->get()
+                ->map(fn (PortalPromosi $item) => [
+                    'id' => $item->id,
+                    'judul' => $item->judul,
+                    'gambar' => $item->gambar,
+                    'deskripsi' => $item->deskripsi,
+                    'tautan' => $item->tautan,
+                    'updated_at' => $item->updated_at?->timestamp,
+                ])
+                ->values()
             : collect();
 
         $portal = [
@@ -70,6 +85,7 @@ class PortalController extends Controller
             'applications' => $applications,
             'categories' => $categories,
             'banners' => $banners,
+            'promotions' => $promotions,
             'visitorStats' => $visitorStats,
             'year' => $year,
         ]);

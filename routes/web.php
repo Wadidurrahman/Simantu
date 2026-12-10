@@ -12,6 +12,7 @@ use App\Http\Controllers\PegawaiController;
 use App\Http\Controllers\PenilaianKinerjaController;
 use App\Http\Controllers\PortalAplikasiController;
 use App\Http\Controllers\PortalController;
+use App\Http\Controllers\PortalPromosiController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RealisasiKegiatanController;
 use App\Http\Controllers\RekapController;
@@ -47,6 +48,15 @@ Route::middleware('auth')->group(function () {
             Route::patch('/{id}/toggle', [PortalAplikasiController::class, 'toggleActive'])->name('toggle');
             Route::patch('/{id}/toggle-maintenance', [PortalAplikasiController::class, 'toggleMaintenance'])->name('toggle-maintenance');
             Route::delete('/{id}', [PortalAplikasiController::class, 'destroy'])->name('destroy');
+        });
+
+        Route::prefix('portal-promosi')->name('portal-promosi.')->group(function () {
+            Route::get('/', [PortalPromosiController::class, 'index'])->name('index');
+            Route::post('/', [PortalPromosiController::class, 'store'])->name('store');
+            Route::post('/{id}', [PortalPromosiController::class, 'update'])->name('update');
+            Route::patch('/{id}/toggle', [PortalPromosiController::class, 'toggleActive'])->name('toggle');
+            Route::patch('/{id}/restore', [PortalPromosiController::class, 'restore'])->name('restore');
+            Route::delete('/{id}', [PortalPromosiController::class, 'destroy'])->name('destroy');
         });
 
         Route::prefix('laporan')->name('laporan.')->group(function () {

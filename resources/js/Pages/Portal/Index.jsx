@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Head } from '@inertiajs/react';
 import PortalHeader from '../../Components/Portal/PortalHeader';
 import PortalHero from '../../Components/Portal/PortalHero';
@@ -6,32 +6,167 @@ import InformationBanner from '../../Components/Portal/InformationBanner';
 import ApplicationFilter from '../../Components/Portal/ApplicationFilter';
 import ApplicationCard from '../../Components/Portal/ApplicationCard';
 import PortalFooter from '../../Components/Portal/PortalFooter';
+import PromotionPopup from '../../Components/Portal/PromotionPopup';
 
 const container = 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8';
 const formatAngka = (val) => new Intl.NumberFormat('id-ID').format(Number(val) || 0);
 
-function VisitorStatsStrip({ stats = {}, appCount = 0 }) {
+function AnimatedCounter({ value }) {
+    const target = Math.max(0, Number(value) || 0);
+    const [display, setDisplay] = useState(0);
+    const ref = useRef(null);
+
+    useEffect(() => {
+        if (target === 0) {
+            setDisplay(0);
+            return;
+        }
+
+        let frameId;
+        let started = false;
+
+        const runAnimation = () => {
+            if (started) return;
+            started = true;
+            const duration = 900;
+            const start = performance.now();
+
+            const step = (now) => {
+                const progress = Math.min(1, (now - start) / duration);
+                const eased = 1 - Math.pow(1 - progress, 3);
+                setDisplay(Math.round(target * eased));
+                if (progress < 1) {
+                    frameId = requestAnimationFrame(step);
+                }
+            };
+
+            frameId = requestAnimationFrame(step);
+        };
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries[0]?.isIntersecting) {
+                    runAnimation();
+                    observer.disconnect();
+                }
+            },
+            { threshold: 0.2 }
+        );
+
+        if (ref.current) observer.observe(ref.current);
+
+        return () => {
+            observer.disconnect();
+            if (frameId) cancelAnimationFrame(frameId);
+        };
+    }, [target]);
+
+    return <span ref={ref}>{formatAngka(display)}</span>;
+}
+
+function VisitorStatsStrip({ stats = {} }) {
     const items = [
-        { label: 'Kunjungan Hari Ini', value: formatAngka(stats.hari_ini), accent: 'text-sky-900' },
-        { label: 'Kunjungan Bulan Ini', value: formatAngka(stats.bulan_ini), accent: 'text-sky-900' },
-        { label: 'Total Pengunjung', value: formatAngka(stats.total_kunjungan), accent: 'text-orange-600' },
-        { label: 'Total Akses Portal', value: formatAngka(stats.total_akses), accent: 'text-slate-900' },
+        {
+            label: 'Kunjungan Hari Ini',
+            sublabel: 'Trafik Harian',
+            value: stats.hari_ini,
+            topBar: 'bg-sky-600',
+            valueColor: 'text-slate-950',
+            badgeBg: 'bg-sky-50 text-sky-800 border-sky-200/80',
+            strokeColor: '#0284c7',
+            variant: 'wave',
+        },
+        {
+            label: 'Kunjungan Bulan Ini',
+            sublabel: 'Akumulasi Bulanan',
+            value: stats.bulan_ini,
+            topBar: 'bg-blue-700',
+            valueColor: 'text-slate-950',
+            badgeBg: 'bg-blue-50 text-blue-800 border-blue-200/80',
+            strokeColor: '#1d4ed8',
+            variant: 'grid',
+        },
+        {
+            label: 'Total Pengunjung',
+            sublabel: 'Pengunjung Unik',
+            value: stats.total_kunjungan,
+            topBar: 'bg-orange-500',
+            valueColor: 'text-orange-600',
+            badgeBg: 'bg-orange-50 text-orange-800 border-orange-200/80',
+            strokeColor: '#ea580c',
+            variant: 'rings',
+        },
+        {
+            label: 'Total Akses Portal',
+            sublabel: 'Seluruh Permintaan',
+            value: stats.total_akses,
+            topBar: 'bg-[#09182d]',
+            valueColor: 'text-slate-950',
+            badgeBg: 'bg-slate-100 text-slate-800 border-slate-200',
+            strokeColor: '#0f172a',
+            variant: 'bars',
+        },
     ];
 
     return (
-        <section aria-label="Statistik Kunjungan Portal" className="border-b border-slate-200 bg-white">
-            <div className={`${container} py-4 sm:py-5`}>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+        <section aria-label="Statistik Kunjungan Portal" className="border-b border-slate-200/90 bg-white">
+            <div className={`${container} py-5 sm:py-6`}>
+                <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                     {items.map((item) => (
                         <div
                             key={item.label}
-                            className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 text-center sm:text-left"
+                            className="group relative overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-br from-white via-white to-slate-50/90 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md sm:p-5"
                         >
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                                {item.label}
-                            </p>
-                            <p className={`mt-1 font-mono text-xl font-extrabold tabular-nums sm:text-2xl ${item.accent}`}>
-                                {item.value}
+                            <div className={`absolute inset-x-0 top-0 h-1 ${item.topBar}`} />
+
+                            <svg
+                                aria-hidden="true"
+                                viewBox="0 0 120 120"
+                                className="pointer-events-none absolute -bottom-3 -right-3 h-24 w-24 opacity-[0.07] transition-transform duration-300 group-hover:scale-110 group-hover:opacity-[0.12] sm:h-28 sm:w-28"
+                            >
+                                {item.variant === 'wave' && (
+                                    <g fill="none" stroke={item.strokeColor} strokeWidth="6">
+                                        <path d="M0 40 Q30 15 60 40 T120 40" />
+                                        <path d="M0 68 Q30 43 60 68 T120 68" />
+                                        <path d="M0 96 Q30 71 60 96 T120 96" />
+                                    </g>
+                                )}
+                                {item.variant === 'grid' && (
+                                    <g fill="none" stroke={item.strokeColor} strokeWidth="5">
+                                        <rect x="18" y="18" width="36" height="36" rx="6" />
+                                        <rect x="66" y="18" width="36" height="36" rx="6" />
+                                        <rect x="18" y="66" width="36" height="36" rx="6" />
+                                        <rect x="66" y="66" width="36" height="36" rx="6" />
+                                    </g>
+                                )}
+                                {item.variant === 'rings' && (
+                                    <g fill="none" stroke={item.strokeColor} strokeWidth="6">
+                                        <circle cx="84" cy="84" r="22" />
+                                        <circle cx="84" cy="84" r="42" />
+                                        <circle cx="84" cy="84" r="62" />
+                                    </g>
+                                )}
+                                {item.variant === 'bars' && (
+                                    <g fill={item.strokeColor}>
+                                        <rect x="20" y="68" width="14" height="36" rx="4" />
+                                        <rect x="44" y="46" width="14" height="58" rx="4" />
+                                        <rect x="68" y="28" width="14" height="76" rx="4" />
+                                        <rect x="92" y="14" width="14" height="90" rx="4" />
+                                    </g>
+                                )}
+                            </svg>
+
+                            <div className="relative z-10 flex items-center justify-between gap-2">
+                                <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                                    {item.label}
+                                </p>
+                                <span className={`hidden rounded-md border px-1.5 py-0.5 text-[10px] font-bold sm:inline-block ${item.badgeBg}`}>
+                                    {item.sublabel}
+                                </span>
+                            </div>
+
+                            <p className={`relative z-10 mt-2.5 font-mono text-3xl font-black tracking-tight tabular-nums sm:text-4xl ${item.valueColor}`}>
+                                <AnimatedCounter value={item.value} />
                             </p>
                         </div>
                     ))}
@@ -220,6 +355,7 @@ export default function Index({
     applications = [],
     categories = [],
     banners = [],
+    promotions = [],
     visitorStats = {},
     year,
 }) {
@@ -240,12 +376,14 @@ export default function Index({
                 Lewati ke konten utama
             </a>
 
+            <PromotionPopup promotions={promotions} />
+
             <PortalHeader portal={portal} />
 
             <main id="main-content" tabIndex={-1} className="outline-none">
                 <PortalHero portal={portal} />
 
-                <VisitorStatsStrip stats={visitorStats} appCount={applications.length} />
+                <VisitorStatsStrip stats={visitorStats} />
 
                 <ApplicationDirectory applications={applications} categories={categories} />
 

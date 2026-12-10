@@ -75,11 +75,13 @@ const navigationItems = [
     },
     {
         name: 'Pengaturan Portal',
-        routeName: 'portal-aplikasi.index',
-        fallbackHref: '/portal-aplikasi',
         icon: Globe,
         roles: ['admin'],
         superAdminOnly: true,
+        children: [
+            { name: 'Aplikasi Portal', routeName: 'portal-aplikasi.index', fallbackHref: '/portal-aplikasi', roles: ['admin'] },
+            { name: 'Pop-up Promosi', routeName: 'portal-promosi.index', fallbackHref: '/portal-promosi', roles: ['admin'] },
+        ],
     },
 ];
 
