@@ -73,8 +73,6 @@ class KegiatanController extends Controller
                 'ur_giat' => $item->ur_giat,
                 'satuan' => $item->satuan,
                 'hr_satuan' => $item->hr_satuan,
-                'tanggal_mulai' => $item->tanggal_mulai?->format('Y-m-d'),
-                'tanggal_selesai' => $item->tanggal_selesai?->format('Y-m-d'),
                 'status' => $item->status,
                 'is_active' => $item->is_active,
             ])
@@ -140,11 +138,6 @@ class KegiatanController extends Controller
             $kodeTim = $this->kodeTim($tim);
             $kodeKegiatan = $this->kodeKegiatanBaru($tahun, $kodeTim);
 
-            $this->validasiPeriode(
-                $data['tanggal_mulai'] ?? null,
-                $data['tanggal_selesai'] ?? null
-            );
-
             Kegiatan::create([
                 'tahun' => (string) $tahun,
                 'tim_id' => $tim->id,
@@ -153,8 +146,8 @@ class KegiatanController extends Controller
                 'ur_giat' => $data['ur_giat'],
                 'satuan' => $data['satuan'] ?? null,
                 'hr_satuan' => $data['hr_satuan'] ?? 0,
-                'tanggal_mulai' => $data['tanggal_mulai'] ?? null,
-                'tanggal_selesai' => $data['tanggal_selesai'] ?? null,
+                'tanggal_mulai' => null,
+                'tanggal_selesai' => null,
                 'status' => $data['status'] ?? 'draft',
                 'is_active' => $data['is_active'] ?? true,
                 'created_by' => $pengguna->id,
@@ -171,6 +164,8 @@ class KegiatanController extends Controller
         $tahun = $this->tahunAktif($request);
         $pengguna = $request->user();
         $data = $request->validated();
+
+        unset($data['tanggal_mulai'], $data['tanggal_selesai']);
 
         DB::transaction(function () use ($tahun, $pengguna, $data, $kegiatan) {
             $item = Kegiatan::query()
@@ -222,19 +217,6 @@ class KegiatanController extends Controller
             } else {
                 unset($data['tim_id']);
             }
-
-            $tanggalMulai = array_key_exists('tanggal_mulai', $data)
-                ? $data['tanggal_mulai']
-                : $item->tanggal_mulai?->format('Y-m-d');
-
-            $tanggalSelesai = array_key_exists('tanggal_selesai', $data)
-                ? $data['tanggal_selesai']
-                : $item->tanggal_selesai?->format('Y-m-d');
-
-            $this->validasiPeriode(
-                $tanggalMulai,
-                $tanggalSelesai
-            );
 
             $item->fill($data);
             $item->save();
@@ -338,21 +320,6 @@ class KegiatanController extends Controller
             '0',
             STR_PAD_LEFT
         );
-    }
-
-    private function validasiPeriode(
-        ?string $tanggalMulai,
-        ?string $tanggalSelesai
-    ): void {
-        if (
-            $tanggalMulai !== null
-            && $tanggalSelesai !== null
-            && $tanggalMulai > $tanggalSelesai
-        ) {
-            throw ValidationException::withMessages([
-                'tanggal_selesai' => 'Tanggal selesai tidak boleh mendahului tanggal mulai.',
-            ]);
-        }
     }
 
     private function memilikiRelasi(int $kegiatanId): bool
