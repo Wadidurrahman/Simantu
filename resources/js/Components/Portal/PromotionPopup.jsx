@@ -90,20 +90,20 @@ export default function PromotionPopup({ promotions = [] }) {
             aria-modal="true"
             aria-label={current.judul || 'Informasi Promosi Portal'}
             onClick={dismissCurrent}
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs transition-opacity duration-200 sm:p-6"
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/75 p-5 backdrop-blur-[2px] transition-opacity duration-200 sm:p-8"
         >
             <div
                 onClick={(e) => e.stopPropagation()}
-                className="relative flex w-full max-w-[440px] flex-col items-center sm:max-w-[480px]"
+                className="relative inline-flex max-w-[92vw] flex-col items-center"
             >
                 <button
                     type="button"
                     aria-label="Tutup poster promosi"
                     onClick={dismissCurrent}
-                    className="absolute -right-2.5 -top-2.5 z-20 grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-900 shadow-lg transition-all duration-150 hover:scale-105 hover:border-orange-500 hover:bg-orange-500 hover:text-white active:scale-95 sm:-right-3.5 sm:-top-3.5 sm:h-10 sm:w-10"
+                    className="absolute -right-3 -top-3 z-20 grid h-9 w-9 place-items-center rounded-full border border-slate-300 bg-white text-slate-900 shadow-lg transition-colors duration-150 hover:border-slate-900 hover:bg-slate-900 hover:text-white focus:outline-none sm:-right-3.5 sm:-top-3.5"
                 >
                     <svg
-                        className="h-4 w-4 sm:h-5 sm:w-5"
+                        className="h-4 w-4"
                         viewBox="0 0 24 24"
                         fill="none"
                         stroke="currentColor"
@@ -114,7 +114,7 @@ export default function PromotionPopup({ promotions = [] }) {
                     </svg>
                 </button>
 
-                <div className="w-full overflow-hidden rounded-2xl border border-white/15 bg-slate-900 shadow-[0_24px_60px_rgba(0,0,0,0.65)]">
+                <div className="overflow-hidden rounded-xl ring-1 ring-white/20 shadow-[0_24px_60px_rgba(0,0,0,0.65)]">
                     {hasLink ? (
                         <a
                             href={current.tautan}
@@ -122,13 +122,13 @@ export default function PromotionPopup({ promotions = [] }) {
                             rel={isExternal ? 'noopener noreferrer' : undefined}
                             onClick={dismissCurrent}
                             title={current.judul}
-                            className="group block focus:outline-none"
+                            className="block leading-none focus:outline-none"
                         >
                             <img
                                 src={resolveImageSrc(current.gambar, current.updated_at)}
                                 alt={current.judul || 'Poster Promosi'}
                                 onError={() => setFailedIds((prev) => [...prev, current.id])}
-                                className="mx-auto block max-h-[78dvh] w-full object-contain transition-transform duration-300 group-hover:scale-[1.01]"
+                                className="block max-h-[82dvh] max-w-[90vw] w-auto h-auto object-contain sm:max-w-[540px]"
                             />
                         </a>
                     ) : (
@@ -136,17 +136,15 @@ export default function PromotionPopup({ promotions = [] }) {
                             src={resolveImageSrc(current.gambar, current.updated_at)}
                             alt={current.judul || 'Poster Promosi'}
                             onError={() => setFailedIds((prev) => [...prev, current.id])}
-                            className="mx-auto block max-h-[78dvh] w-full object-contain"
+                            className="block max-h-[82dvh] max-w-[90vw] w-auto h-auto object-contain sm:max-w-[540px]"
                         />
                     )}
                 </div>
 
                 {totalAll > 1 && (
-                    <div className="mt-3 flex items-center justify-center">
-                        <span className="rounded-full bg-slate-900/90 px-3 py-1 font-mono text-[11px] font-semibold text-slate-200 ring-1 ring-white/15">
-                            {currentNumber} / {totalAll}
-                        </span>
-                    </div>
+                    <span className="mt-2.5 rounded-md bg-slate-900/90 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-200 ring-1 ring-white/15">
+                        {currentNumber} / {totalAll}
+                    </span>
                 )}
             </div>
         </div>
