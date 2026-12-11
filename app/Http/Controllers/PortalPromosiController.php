@@ -47,8 +47,8 @@ class PortalPromosiController extends Controller
     {
         $safeName = basename($filename);
         $candidates = [
-            public_path('portal-promosi/' . $safeName),
             storage_path('app/public/portal-promosi/' . $safeName),
+            public_path('portal-promosi/' . $safeName),
         ];
 
         $foundPath = null;
@@ -147,7 +147,7 @@ class PortalPromosiController extends Controller
 
     private function simpanGambar(UploadedFile $file): string
     {
-        $folder = public_path('portal-promosi');
+        $folder = storage_path('app/public/portal-promosi');
         if (! File::isDirectory($folder)) {
             File::makeDirectory($folder, 0755, true);
         }
@@ -167,8 +167,8 @@ class PortalPromosiController extends Controller
 
         $safeName = basename($relativePath);
         foreach ([
-            public_path('portal-promosi/' . $safeName),
             storage_path('app/public/portal-promosi/' . $safeName),
+            public_path('portal-promosi/' . $safeName),
         ] as $fullPath) {
             if (is_file($fullPath)) {
                 @unlink($fullPath);
