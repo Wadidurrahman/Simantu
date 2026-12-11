@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PortalPromosiController extends Controller
 {
@@ -40,6 +41,45 @@ class PortalPromosiController extends Controller
         return Inertia::render('Portal/KelolaPromosi', [
             'promosi' => $promosi,
         ]);
+    }
+
+    public function gambar(string $filename): StreamedResponse
+    {
+        $safeName = basename($filename);
+        $candidates = [
+            public_path('portal-promosi/' . $safeName),
+            storage_path('app/public/portal-promosi/' . $safeName),
+        ];
+
+        $foundPath = null;
+        foreach ($candidates as $path) {
+            if (is_file($path) && is_readable($path)) {
+                $foundPath = $path;
+                break;
+            }
+        }
+
+        if (! $foundPath) {
+            abort(404);
+        }
+
+        $ext = strtolower(pathinfo($foundPath, PATHINFO_EXTENSION));
+        $mime = match ($ext) {
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'gif' => 'image/gif',
+            default => 'image/jpeg',
+        };
+
+        $size = filesize($foundPath);
+
+        return response()->stream(function () use ($foundPath) {
+            readfile($foundPath);
+        }, 200, array_filter([
+            'Content-Type' => $mime,
+            'Content-Length' => $size !== false ? (string) $size : null,
+            'Cache-Control' => 'public, max-age=86400',
+        ]));
     }
 
     public function store(PortalPromosiRequest $request): RedirectResponse
@@ -125,9 +165,14 @@ class PortalPromosiController extends Controller
             return;
         }
 
-        $fullPath = public_path(ltrim($relativePath, '/'));
-        if (File::exists($fullPath)) {
-            File::delete($fullPath);
+        $safeName = basename($relativePath);
+        foreach ([
+            public_path('portal-promosi/' . $safeName),
+            storage_path('app/public/portal-promosi/' . $safeName),
+        ] as $fullPath) {
+            if (is_file($fullPath)) {
+                @unlink($fullPath);
+            }
         }
     }
 }
