@@ -35,6 +35,10 @@ Route::get('/', function (Request $request) {
     return app(PortalController::class)->index($request);
 })->name('portal');
 
+Route::get('/portal-promosi/{filename}', [PortalPromosiController::class, 'gambar'])
+    ->where('filename', '[A-Za-z0-9._-]+')
+    ->name('portal-promosi.gambar');
+
 Route::middleware('auth')->group(function () {
     Route::put('/force-password-update', [ProfileController::class, 'forceUpdatePassword'])->name('password.force.update');
 
@@ -53,10 +57,10 @@ Route::middleware('auth')->group(function () {
         Route::prefix('portal-promosi')->name('portal-promosi.')->group(function () {
             Route::get('/', [PortalPromosiController::class, 'index'])->name('index');
             Route::post('/', [PortalPromosiController::class, 'store'])->name('store');
-            Route::post('/{id}', [PortalPromosiController::class, 'update'])->name('update');
-            Route::patch('/{id}/toggle', [PortalPromosiController::class, 'toggleActive'])->name('toggle');
-            Route::patch('/{id}/restore', [PortalPromosiController::class, 'restore'])->name('restore');
-            Route::delete('/{id}', [PortalPromosiController::class, 'destroy'])->name('destroy');
+            Route::post('/{id}', [PortalPromosiController::class, 'update'])->whereNumber('id')->name('update');
+            Route::patch('/{id}/toggle', [PortalPromosiController::class, 'toggleActive'])->whereNumber('id')->name('toggle');
+            Route::patch('/{id}/restore', [PortalPromosiController::class, 'restore'])->whereNumber('id')->name('restore');
+            Route::delete('/{id}', [PortalPromosiController::class, 'destroy'])->whereNumber('id')->name('destroy');
         });
 
         Route::prefix('laporan')->name('laporan.')->group(function () {
