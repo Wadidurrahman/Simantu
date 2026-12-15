@@ -41,7 +41,7 @@ class DokumentasiAndroidController extends Controller
                 'k.tanggal_mulai',
                 'k.tanggal_selesai',
                 't.id as tim_id',
-                't.kd_tim',
+                
                 't.nama_tim',
                 'u.name as nama_pelapor',
                 'u.nip as nip_pelapor'
