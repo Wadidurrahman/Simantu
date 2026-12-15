@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { FileSpreadsheet, Download, Upload, X, Loader2, AlertCircle } from 'lucide-react';
 
 export default function MasterMitra({ auth, mitras = [], filters = {} }) {
     const { flash } = usePage().props;
     const [search, setSearch] = useState(filters.search || '');
     const [statusFilter, setStatusFilter] = useState(filters.status || '');
     const [modalOpen, setModalOpen] = useState(false);
+    const [importOpen, setImportOpen] = useState(false);
     const [editingItem, setEditingItem] = useState(null);
 
     const { data, setData, post, put, processing, errors, reset, clearErrors } = useForm({
@@ -17,6 +19,8 @@ export default function MasterMitra({ auth, mitras = [], filters = {} }) {
         jenis_kelamin: '',
         status: 'aktif',
     });
+
+    const importForm = useForm({ file: null });
 
     const handleSearch = (e) => {
         e.preventDefault();
@@ -63,6 +67,19 @@ export default function MasterMitra({ auth, mitras = [], filters = {} }) {
                 onSuccess: () => setModalOpen(false),
             });
         }
+    };
+
+    const handleImportSubmit = (e) => {
+        e.preventDefault();
+        if (!importForm.data.file || importForm.processing) return;
+        importForm.post(route('mitra.import'), {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                importForm.reset();
+                setImportOpen(false);
+            },
+        });
     };
 
     const handleDelete = (item) => {
@@ -123,6 +140,15 @@ export default function MasterMitra({ auth, mitras = [], filters = {} }) {
                                     Cari
                                 </button>
                             </form>
+
+                            <button
+                                type="button"
+                                onClick={() => { importForm.reset(); importForm.clearErrors(); setImportOpen(true); }}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 rounded-lg"
+                            >
+                                <FileSpreadsheet className="h-4 w-4" />
+                                <span>Import Excel</span>
+                            </button>
 
                             <button
                                 type="button"
@@ -317,6 +343,88 @@ export default function MasterMitra({ auth, mitras = [], filters = {} }) {
                                     className="px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg disabled:opacity-50"
                                 >
                                     {processing ? 'Menyimpan...' : 'Simpan'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {importOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+                    <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-lg p-6">
+                        <div className="flex items-center justify-between mb-4">
+                            <div className="flex items-center gap-2">
+                                <FileSpreadsheet className="h-5 w-5 text-emerald-600" />
+                                <div>
+                                    <h2 className="text-base font-semibold text-slate-800">Import Master Data Mitra</h2>
+                                    <p className="text-xs text-slate-500">Akun login otomatis dibuat untuk mitra baru (password: 12345678)</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => !importForm.processing && setImportOpen(false)}
+                                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                            >
+                                <X className="h-4 w-4" />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleImportSubmit} className="space-y-4 text-sm">
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-100 bg-blue-50/70 px-3.5 py-2.5">
+                                <div className="text-xs text-blue-900">
+                                    <p className="font-semibold">Template Excel (.xlsx):</p>
+                                    <p className="text-blue-700">ID Sobat &amp; No. HP otomatis terformat teks</p>
+                                </div>
+                                <a
+                                    href={route('mitra.template')}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                                >
+                                    <Download className="h-3.5 w-3.5" />
+                                    <span>Download Template</span>
+                                </a>
+                            </div>
+
+                            <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/60 px-4 py-7 text-center hover:border-blue-400">
+                                <input
+                                    type="file"
+                                    accept=".xlsx,.xls,.csv"
+                                    className="hidden"
+                                    disabled={importForm.processing}
+                                    onChange={(e) => importForm.setData('file', e.target.files?.[0] || null)}
+                                />
+                                <Upload className="h-6 w-6 text-slate-400" />
+                                <p className="mt-2 text-xs font-semibold text-slate-700">
+                                    {importForm.data.file ? importForm.data.file.name : 'Klik untuk memilih file .xlsx / .csv'}
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-slate-400">
+                                    Otomatis tercatat atas nama: <strong>{auth?.user?.name}</strong>
+                                </p>
+                            </label>
+
+                            {importForm.errors.file && (
+                                <p className="flex items-start gap-1.5 text-xs font-medium text-rose-600">
+                                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                                    <span>{importForm.errors.file}</span>
+                                </p>
+                            )}
+
+                            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                                <button
+                                    type="button"
+                                    onClick={() => setImportOpen(false)}
+                                    disabled={importForm.processing}
+                                    className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={!importForm.data.file || importForm.processing}
+                                    className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg disabled:opacity-50"
+                                >
+                                    {importForm.processing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                                    <span>{importForm.processing ? 'Mengimpor...' : 'Mulai Import'}</span>
                                 </button>
                             </div>
                         </form>
