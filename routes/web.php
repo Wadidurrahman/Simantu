@@ -89,6 +89,9 @@ Route::middleware('auth')->group(function () {
 
             Route::post('/kemitraan/{id}/unlock-bast', [MitraKemitraanController::class, 'unlockBast'])->name('kemitraan.unlock-bast');
             Route::post('/kemitraan/tandai-dibayar', [MitraKemitraanController::class, 'tandaiDibayar'])->name('kemitraan.tandai-dibayar');
+
+            Route::get('/template', [MasterMitraController::class, 'downloadTemplate'])->name('template');
+            Route::post('/import', [MasterMitraController::class, 'importExcel'])->name('import');
         });
 
         Route::resource('mitra', MasterMitraController::class)->except(['create', 'show', 'edit']);
@@ -106,6 +109,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/kegiatan/realisasi', [RealisasiKegiatanController::class, 'index'])->name('kegiatan.realisasi');
         Route::post('/kegiatan/realisasi', [RealisasiKegiatanController::class, 'store'])->name('kegiatan.realisasi.store');
         Route::put('/kegiatan/realisasi/{id}', [RealisasiKegiatanController::class, 'update'])->name('kegiatan.realisasi.update');
+        Route::get('/kegiatan/template', [KegiatanController::class, 'downloadTemplate'])->name('kegiatan.template');
+        Route::post('/kegiatan/import', [KegiatanController::class, 'importExcel'])->name('kegiatan.import');
         Route::resource('kegiatan', KegiatanController::class)->except(['create', 'show', 'edit']);
 
         Route::prefix('translok')->group(function () {
@@ -113,6 +118,8 @@ Route::middleware('auth')->group(function () {
             Route::post('/master', [TranslokMasterController::class, 'store'])->name('translok.master.store');
             Route::put('/master/{id}', [TranslokMasterController::class, 'update'])->name('translok.master.update');
             Route::delete('/master/{id}', [TranslokMasterController::class, 'destroy'])->name('translok.master.destroy');
+            Route::get('/master/template', [TranslokMasterController::class, 'downloadTemplate'])->name('translok.master.template');
+            Route::post('/master/import', [TranslokMasterController::class, 'importExcel'])->name('translok.master.import');
 
             Route::get('/alokasi', [TranslokAlokasiController::class, 'index'])->name('translok.alokasi.index');
             Route::post('/alokasi', [TranslokAlokasiController::class, 'store'])->name('translok.alokasi.store');

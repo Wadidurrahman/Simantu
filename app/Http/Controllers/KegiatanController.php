@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class KegiatanController extends Controller
 {
@@ -53,17 +54,19 @@ class KegiatanController extends Controller
         $namaTim = $daftarTim->pluck('nama_tim', 'id');
 
         $queryKegiatan = Kegiatan::query()
+            ->leftJoin('users as creator', 'creator.id', '=', 'tb_kegiatan_translok.created_by')
+            ->select('tb_kegiatan_translok.*', 'creator.name as created_by_name')
             ->tahun($tahun);
 
         if (! $semuaTim) {
-            $queryKegiatan->whereIn('tim_id', $idTim);
+            $queryKegiatan->whereIn('tb_kegiatan_translok.tim_id', $idTim);
         }
 
         $kegiatan = $queryKegiatan
-            ->orderBy('kd_tim')
-            ->orderBy('kd_giat')
+            ->orderBy('tb_kegiatan_translok.kd_tim')
+            ->orderBy('tb_kegiatan_translok.kd_giat')
             ->get()
-            ->map(fn (Kegiatan $item) => [
+            ->map(fn ($item) => [
                 'id' => $item->id,
                 'tahun' => $item->tahun,
                 'tim_id' => $item->tim_id,
@@ -73,8 +76,11 @@ class KegiatanController extends Controller
                 'ur_giat' => $item->ur_giat,
                 'satuan' => $item->satuan,
                 'hr_satuan' => $item->hr_satuan,
+                'tanggal_mulai' => $item->tanggal_mulai,
+                'tanggal_selesai' => $item->tanggal_selesai,
                 'status' => $item->status,
                 'is_active' => $item->is_active,
+                'created_by_name' => $item->created_by_name,
             ])
             ->values()
             ->all();
@@ -146,8 +152,8 @@ class KegiatanController extends Controller
                 'ur_giat' => $data['ur_giat'],
                 'satuan' => $data['satuan'] ?? null,
                 'hr_satuan' => $data['hr_satuan'] ?? 0,
-                'tanggal_mulai' => null,
-                'tanggal_selesai' => null,
+                'tanggal_mulai' => $data['tanggal_mulai'] ?? null,
+                'tanggal_selesai' => $data['tanggal_selesai'] ?? null,
                 'status' => $data['status'] ?? 'draft',
                 'is_active' => $data['is_active'] ?? true,
                 'created_by' => $pengguna->id,
@@ -164,8 +170,6 @@ class KegiatanController extends Controller
         $tahun = $this->tahunAktif($request);
         $pengguna = $request->user();
         $data = $request->validated();
-
-        unset($data['tanggal_mulai'], $data['tanggal_selesai']);
 
         DB::transaction(function () use ($tahun, $pengguna, $data, $kegiatan) {
             $item = Kegiatan::query()
@@ -257,6 +261,129 @@ class KegiatanController extends Controller
         }, 3);
 
         return back()->with('success', 'Kegiatan berhasil dihapus.');
+    }
+
+    public function downloadTemplate(): StreamedResponse
+    {
+        $headers = [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="template_master_kegiatan.csv"',
+        ];
+
+        $callback = function () {
+            $file = fopen('php://output', 'w');
+            fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
+            fputcsv($file, ['tim_kerja', 'uraian_kegiatan', 'satuan', 'rate_honor', 'tanggal_mulai', 'tanggal_selesai', 'status'], ';');
+            fputcsv($file, ['Tim Statistik Sosial', 'Honor petugas pencacahan lapangan (PCL)', 'O-B', '3500000', '2026-05-01', '2026-05-31', 'aktif'], ';');
+            fclose($file);
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
+
+    public function importExcel(Request $request): RedirectResponse
+    {
+        $pengguna = $request->user();
+        abort_unless(in_array($pengguna->role, ['super_admin', 'operator', 'ketua_tim'], true), 403);
+
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:csv,txt,xlsx,xls', 'max:5120'],
+        ]);
+
+        $tahun = $this->tahunAktif($request);
+        $rows = $this->parseSpreadsheetFile($request->file('file'));
+
+        if (count($rows) < 2) {
+            return back()->withErrors(['file' => 'File kosong atau tidak memiliki baris data.']);
+        }
+
+        $header = array_map(fn ($h) => mb_strtolower(trim((string) $h)), $rows[0]);
+        $timList = DB::table('tb_tim')
+            ->where('tahun', (string) $tahun)
+            ->where('status', 'aktif')
+            ->get();
+
+        $inserted = 0;
+
+        DB::transaction(function () use ($rows, $header, $tahun, $timList, $pengguna, &$inserted) {
+            foreach (array_slice($rows, 1) as $row) {
+                if (empty(array_filter($row))) {
+                    continue;
+                }
+
+                $item = array_combine($header, array_pad($row, count($header), null));
+                $timKey = mb_strtolower(trim((string) ($item['tim_kerja'] ?? '')));
+                $uraian = trim((string) ($item['uraian_kegiatan'] ?? ''));
+
+                if ($timKey === '' || $uraian === '') {
+                    continue;
+                }
+
+                $tim = $timList->first(fn ($t) => mb_strtolower(trim($t->nama_tim)) === $timKey)
+                    ?? $timList->first(fn ($t) => str_contains(mb_strtolower(trim($t->nama_tim)), $timKey));
+
+                if (! $tim) {
+                    continue;
+                }
+
+                if ($pengguna->role === 'ketua_tim' && (int) $tim->ketua_id !== (int) $pengguna->id) {
+                    continue;
+                }
+
+                $kodeTim = $this->kodeTim($tim);
+                $kodeKegiatan = $this->kodeKegiatanBaru($tahun, $kodeTim);
+                $isActive = mb_strtolower(trim((string) ($item['status'] ?? 'aktif'))) !== 'nonaktif';
+
+                Kegiatan::create([
+                    'tahun' => (string) $tahun,
+                    'tim_id' => $tim->id,
+                    'kd_tim' => $kodeTim,
+                    'kd_giat' => $kodeKegiatan,
+                    'ur_giat' => $uraian,
+                    'satuan' => trim((string) ($item['satuan'] ?? 'O-B')) ?: 'O-B',
+                    'hr_satuan' => (float) preg_replace('/[^\d.]/', '', (string) ($item['rate_honor'] ?? 0)),
+                    'tanggal_mulai' => $this->normalizeDate($item['tanggal_mulai'] ?? null),
+                    'tanggal_selesai' => $this->normalizeDate($item['tanggal_selesai'] ?? null),
+                    'status' => $isActive ? 'berjalan' : 'draft',
+                    'is_active' => $isActive,
+                    'created_by' => $pengguna->id,
+                ]);
+
+                $inserted++;
+            }
+        }, 3);
+
+        return back()->with('success', "Berhasil mengimpor {$inserted} data Master Honor Kegiatan.");
+    }
+
+    private function parseSpreadsheetFile($file): array
+    {
+        $ext = strtolower($file->getClientOriginalExtension());
+        if (in_array($ext, ['xlsx', 'xls'], true) && class_exists(\PhpOffice\PhpSpreadsheet\IOFactory::class)) {
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file->getRealPath());
+
+            return $spreadsheet->getActiveSheet()->toArray(null, true, true, false);
+        }
+
+        $content = preg_replace('/^\xEF\xBB\xBF/', '', file_get_contents($file->getRealPath()));
+        $lines = preg_split('/\r\n|\r|\n/', trim($content));
+        $delimiter = substr_count($lines[0] ?? '', ';') >= substr_count($lines[0] ?? '', ',') ? ';' : ',';
+
+        return array_map(fn ($line) => str_getcsv($line, $delimiter), $lines);
+    }
+
+    private function normalizeDate($raw): ?string
+    {
+        $val = trim((string) $raw);
+        if ($val === '') {
+            return null;
+        }
+
+        try {
+            return \Carbon\Carbon::parse($val)->format('Y-m-d');
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     private function tahunAktif(Request $request): int

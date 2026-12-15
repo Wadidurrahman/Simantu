@@ -11,6 +11,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TranslokMasterController extends Controller
 {
@@ -39,6 +40,7 @@ class TranslokMasterController extends Controller
         $query = DB::table('tb_translok_master as m')
             ->leftJoin('tb_tim as t', 't.id', '=', 'm.tim_id')
             ->leftJoin('tb_kegiatan_translok as k', 'k.id', '=', 'm.kegiatan_id')
+            ->leftJoin('users as creator', 'creator.id', '=', 'm.created_by')
             ->leftJoinSub($alokasiSub, 'alok', fn ($join) => $join->on('alok.translok_master_id', '=', 'm.id'))
             ->leftJoinSub($realisasiSub, 'real', fn ($join) => $join->on('real.translok_master_id', '=', 'm.id'))
             ->where('m.tahun', (string) $tahun)
@@ -48,6 +50,7 @@ class TranslokMasterController extends Controller
                 'k.ur_giat as kegiatan_nama',
                 'k.kd_giat as kegiatan_kode',
                 'k.kd_tim as kegiatan_kd_tim',
+                'creator.name as created_by_name',
                 DB::raw('COALESCE(alok.volume_teralokasi, 0) as volume_teralokasi'),
                 DB::raw('COALESCE(real.total_tanggal_realisasi, 0) as total_tanggal_realisasi')
             );
@@ -82,6 +85,7 @@ class TranslokMasterController extends Controller
                     'sisa_anggaran' => max(0, $sisaVol * $rate),
                     'total_tanggal_realisasi' => (int) ($item->total_tanggal_realisasi ?? 0),
                     'status' => $item->status,
+                    'created_by_name' => $item->created_by_name,
                     'kegiatan' => $item->kegiatan_id ? [
                         'id' => $item->kegiatan_id,
                         'ur_giat' => $item->kegiatan_nama,
@@ -300,6 +304,133 @@ class TranslokMasterController extends Controller
         return back()->with('success', 'Master translok berhasil dihapus.');
     }
 
+    public function downloadTemplate(): StreamedResponse
+    {
+        $headers = [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="template_master_translok.csv"',
+        ];
+
+        $callback = function () {
+            $file = fopen('php://output', 'w');
+            fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
+            fputcsv($file, ['tim_kerja', 'uraian', 'vol_awal', 'satuan', 'rate', 'status'], ';');
+            fputcsv($file, ['Tim Statistik Sosial', 'Perjalanan dinas pengawasan lapangan survei', '20', 'O-K', '150000', 'aktif'], ';');
+            fclose($file);
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
+
+    public function importExcel(Request $request): RedirectResponse
+    {
+        $this->authorizeManage($request);
+
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:csv,txt,xlsx,xls', 'max:5120'],
+        ]);
+
+        $tahun = $this->tahunAktif($request);
+        $pengguna = $request->user();
+        $rows = $this->parseSpreadsheetFile($request->file('file'));
+
+        if (count($rows) < 2) {
+            return back()->withErrors(['file' => 'File kosong atau tidak memiliki baris data.']);
+        }
+
+        $header = array_map(fn ($h) => mb_strtolower(trim((string) $h)), $rows[0]);
+        $timList = DB::table('tb_tim')
+            ->where('tahun', (string) $tahun)
+            ->where('status', 'aktif')
+            ->get();
+
+        $namaKunci = 'simantu_translok_master_' . $tahun;
+        $kunci = DB::selectOne('SELECT GET_LOCK(?, 10) AS berhasil', [$namaKunci]);
+
+        if ((int) ($kunci->berhasil ?? 0) !== 1) {
+            return back()->withErrors(['file' => 'Proses kode translok sedang sibuk. Silakan coba beberapa detik lagi.']);
+        }
+
+        $inserted = 0;
+
+        try {
+            DB::transaction(function () use ($rows, $header, $tahun, $timList, $pengguna, &$inserted) {
+                $maksimal = (int) DB::table('tb_translok_master')
+                    ->where('tahun', (string) $tahun)
+                    ->whereRaw("kd_translok REGEXP '^[0-9]+$'")
+                    ->selectRaw('MAX(CAST(kd_translok AS UNSIGNED)) AS maksimal')
+                    ->value('maksimal');
+
+                foreach (array_slice($rows, 1) as $row) {
+                    if (empty(array_filter($row))) {
+                        continue;
+                    }
+
+                    $item = array_combine($header, array_pad($row, count($header), null));
+                    $timKey = mb_strtolower(trim((string) ($item['tim_kerja'] ?? '')));
+                    $uraian = trim((string) ($item['uraian'] ?? ''));
+
+                    if ($timKey === '' || $uraian === '') {
+                        continue;
+                    }
+
+                    $tim = $timList->first(fn ($t) => mb_strtolower(trim($t->nama_tim)) === $timKey)
+                        ?? $timList->first(fn ($t) => str_contains(mb_strtolower(trim($t->nama_tim)), $timKey));
+
+                    if (! $tim) {
+                        continue;
+                    }
+
+                    if ($pengguna->role === 'ketua_tim' && (int) $tim->ketua_id !== (int) $pengguna->id) {
+                        continue;
+                    }
+
+                    $maksimal++;
+                    $kodeBaru = str_pad((string) $maksimal, 3, '0', STR_PAD_LEFT);
+                    $statusRaw = mb_strtolower(trim((string) ($item['status'] ?? 'aktif')));
+                    $status = in_array($statusRaw, ['draft', 'aktif', 'ditutup'], true) ? $statusRaw : 'aktif';
+
+                    DB::table('tb_translok_master')->insert([
+                        'tahun' => (string) $tahun,
+                        'tim_id' => $tim->id,
+                        'kegiatan_id' => null,
+                        'kd_translok' => $kodeBaru,
+                        'uraian' => $uraian,
+                        'vol_a' => max(1, (int) preg_replace('/\D/', '', (string) ($item['vol_awal'] ?? 1))),
+                        'satuan' => trim((string) ($item['satuan'] ?? 'O-K')) ?: 'O-K',
+                        'rate' => (float) preg_replace('/[^\d.]/', '', (string) ($item['rate'] ?? 0)),
+                        'status' => $status,
+                        'created_by' => $pengguna->id,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+
+                    $inserted++;
+                }
+            }, 3);
+        } finally {
+            DB::selectOne('SELECT RELEASE_LOCK(?) AS dilepas', [$namaKunci]);
+        }
+
+        return back()->with('success', "Berhasil mengimpor {$inserted} data Master Translok.");
+    }
+
+    private function parseSpreadsheetFile($file): array
+    {
+        $ext = strtolower($file->getClientOriginalExtension());
+        if (in_array($ext, ['xlsx', 'xls'], true) && class_exists(\PhpOffice\PhpSpreadsheet\IOFactory::class)) {
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file->getRealPath());
+
+            return $spreadsheet->getActiveSheet()->toArray(null, true, true, false);
+        }
+
+        $content = preg_replace('/^\xEF\xBB\xBF/', '', file_get_contents($file->getRealPath()));
+        $lines = preg_split('/\r\n|\r|\n/', trim($content));
+        $delimiter = substr_count($lines[0] ?? '', ';') >= substr_count($lines[0] ?? '', ',') ? ';' : ',';
+
+        return array_map(fn ($line) => str_getcsv($line, $delimiter), $lines);
+    }
+
     private function tahunAktif(Request $request): int
     {
         $tahun = (int) $request->session()->get('tahun_aktif', 0);
@@ -366,7 +497,7 @@ class TranslokMasterController extends Controller
             ->where('tahun', (string) $tahun)
             ->first();
 
-        if (!$tim) {
+        if (! $tim) {
             throw ValidationException::withMessages([
                 'tim_id' => 'Tim tidak tersedia pada tahun anggaran aktif.',
             ]);
@@ -385,7 +516,7 @@ class TranslokMasterController extends Controller
     {
         $input = $request->all();
 
-        if (!isset($input['vol_a']) || $input['vol_a'] === '') {
+        if (! isset($input['vol_a']) || $input['vol_a'] === '') {
             $input['vol_a'] = $input['vol_awal'] ?? null;
         }
 
@@ -416,7 +547,7 @@ class TranslokMasterController extends Controller
                 ->where('is_active', true)
                 ->first();
 
-            if (!$kegiatan) {
+            if (! $kegiatan) {
                 throw ValidationException::withMessages([
                     'kegiatan_id' => 'Kegiatan tidak tersedia pada tahun anggaran aktif.',
                 ]);
@@ -443,7 +574,7 @@ class TranslokMasterController extends Controller
             ->where('status', 'aktif')
             ->first();
 
-        if (!$tim) {
+        if (! $tim) {
             throw ValidationException::withMessages([
                 'tim_id' => 'Tim tidak tersedia atau tidak aktif.',
             ]);
