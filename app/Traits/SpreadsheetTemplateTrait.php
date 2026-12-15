@@ -2,6 +2,7 @@
 
 namespace App\Traits;
 
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -24,7 +25,8 @@ trait SpreadsheetTemplateTrait
         $sheet->setTitle($mainSheetTitle);
 
         foreach ($headers as $colIdx => $header) {
-            $cell = $sheet->getCellByColumnAndRow($colIdx + 1, 1);
+            $colLetter = Coordinate::stringFromColumnIndex($colIdx + 1);
+            $cell = $sheet->getCell("{$colLetter}1");
             $cell->setValue($header);
             $cell->getStyle()->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
             $cell->getStyle()->getFill()
@@ -33,12 +35,14 @@ trait SpreadsheetTemplateTrait
         }
 
         foreach ($sampleRow as $colIdx => $val) {
-            $cell = $sheet->getCellByColumnAndRow($colIdx + 1, 2);
+            $colLetter = Coordinate::stringFromColumnIndex($colIdx + 1);
+            $cell = $sheet->getCell("{$colLetter}2");
             $cell->setValueExplicit((string) $val, DataType::TYPE_STRING);
         }
 
         foreach (range(1, count($headers)) as $colIndex) {
-            $sheet->getColumnDimensionByColumn($colIndex)->setAutoSize(true);
+            $colLetter = Coordinate::stringFromColumnIndex($colIndex);
+            $sheet->getColumnDimension($colLetter)->setAutoSize(true);
         }
 
         if (! empty($timNames) || ! empty($notes)) {
