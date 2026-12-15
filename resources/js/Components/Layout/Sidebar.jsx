@@ -67,10 +67,16 @@ const navigationItems = [
         ],
     },
     {
-        name: 'Laporan', icon: FileText, roles: ['admin', 'pimpinan', 'ketua_tim'],
+        name: 'Laporan', icon: FileText, roles: ['admin', 'pimpinan', 'ketua_tim', 'pegawai'],
         children: [
             { name: 'Rekapitulasi', routeName: 'laporan.rekap', roles: ['admin', 'pimpinan', 'ketua_tim'] },
             { name: 'Monitoring Anggaran', routeName: 'laporan.anggaran', roles: ['admin', 'pimpinan', 'ketua_tim'] },
+            {
+                name: 'Dokumentasi Android',
+                routeName: 'laporan.dokumentasi-android',
+                fallbackHref: '/laporan/dokumentasi-android',
+                roles: ['admin', 'pimpinan', 'ketua_tim', 'pegawai'],
+            },
         ],
     },
     {

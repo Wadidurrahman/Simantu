@@ -82,6 +82,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/anggaran', [RekapController::class, 'monitoringAnggaran'])->name('anggaran');
             Route::get('/dokumentasi-android', [DokumentasiAndroidController::class, 'index'])->name('dokumentasi-android');
             Route::get('/dokumentasi-android/file/{id}', [DokumentasiAndroidController::class, 'downloadFile'])->name('dokumentasi-android.download');
+            Route::get('/dokumentasi-android/pdf/{laporanId}', [DokumentasiAndroidController::class, 'exportPdf'])->name('dokumentasi-android.pdf');
             Route::get('/dokumentasi-android/zip/{laporanId}', [DokumentasiAndroidController::class, 'downloadZip'])->name('dokumentasi-android.zip');
         });
 
