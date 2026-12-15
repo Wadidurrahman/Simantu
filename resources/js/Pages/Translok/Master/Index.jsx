@@ -8,6 +8,7 @@ import {
     Search, Plus, Pencil, Trash2, MapPin, BriefcaseBusiness,
     FileText, Tag, Wallet, Layers, Calculator, X, Save,
     Loader2, RotateCcw, AlertCircle, Columns3, CheckCircle2,
+    FileSpreadsheet, Upload, Download,
 } from 'lucide-react';
 
 const DATA_AWAL = {
@@ -56,7 +57,7 @@ export default function Index({
     tahun,
     canManage = false,
 }) {
-    const { errors: pageErrors = {} } = usePage().props;
+    const { flash, errors: pageErrors = {} } = usePage().props;
     const [pencarian, setPencarian] = useState('');
     const [filterTim, setFilterTim] = useState('');
     const [filterStatus, setFilterStatus] = useState('semua');
@@ -64,6 +65,7 @@ export default function Index({
     const [highlightedId, setHighlightedId] = useState(null);
     const [colOpen, setColOpen] = useState(false);
     const [modalOpen, setModalOpen] = useState(false);
+    const [importOpen, setImportOpen] = useState(false);
     const [editItem, setEditItem] = useState(null);
     const [targetHapus, setTargetHapus] = useState(null);
     const [menghapus, setMenghapus] = useState(false);
@@ -72,6 +74,7 @@ export default function Index({
     const toolbarRef = useRef(null);
     const rowRefs = useRef({});
     const { data, setData, post, put, processing, errors, reset, clearErrors } = useForm(DATA_AWAL);
+    const importForm = useForm({ file: null });
 
     useEffect(() => {
         const close = e => toolbarRef.current && !toolbarRef.current.contains(e.target) && setColOpen(false);
@@ -91,7 +94,7 @@ export default function Index({
         const filtered = masterKegiatan.filter(k => !data.tim_id || String(k.tim_id) === String(data.tim_id));
         return [
             { value: '', label: 'Tidak terikat kegiatan khusus' },
-            ...filtered.map(k => ({ value: k.id, label: `[${k.kd_giat}] ${k.ur_giat}` })),
+            ...filtered.map(k => ({ value: k.id, label: k.ur_giat })),
         ];
     }, [masterKegiatan, data.tim_id]);
 
@@ -100,7 +103,7 @@ export default function Index({
         return masters.filter(item => {
             const matchTim = !filterTim || String(item.tim_id) === String(filterTim);
             const matchStatus = filterStatus === 'semua' || item.status === filterStatus;
-            const matchQ = !q || [item.kd_translok, item.uraian, item.nama_tim, item.kegiatan?.ur_giat, item.satuan]
+            const matchQ = !q || [item.uraian, item.nama_tim, item.kegiatan?.ur_giat, item.satuan, item.created_by_name]
                 .some(v => String(v ?? '').toLowerCase().includes(q));
             return matchTim && matchStatus && matchQ;
         });
@@ -175,6 +178,19 @@ export default function Index({
         editItem ? put(route('translok.master.update', editItem.id), opts) : post(route('translok.master.store'), opts);
     };
 
+    const submitImport = e => {
+        e.preventDefault();
+        if (!importForm.data.file || importForm.processing) return;
+        importForm.post(route('translok.master.import'), {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                importForm.reset();
+                setImportOpen(false);
+            },
+        });
+    };
+
     const hapusData = () => {
         if (!targetHapus || menghapus) return;
         setMenghapus(true);
@@ -207,12 +223,29 @@ export default function Index({
                         <p className="mt-0.5 text-xs text-slate-500">Pengelolaan pagu volume dan rate standar perjalanan dinas per tim kerja</p>
                     </div>
                     {canManage && (
-                        <button type="button" onClick={bukaTambah} className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-blue-600 px-3.5 text-xs font-semibold text-white transition hover:bg-blue-700">
-                            <Plus className="h-3.5 w-3.5" />
-                            <span>Tambah Translok</span>
-                        </button>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => { importForm.reset(); importForm.clearErrors(); setImportOpen(true); }}
+                                className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                            >
+                                <FileSpreadsheet className="h-3.5 w-3.5" />
+                                <span>Import Excel</span>
+                            </button>
+                            <button type="button" onClick={bukaTambah} className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-blue-600 px-3.5 text-xs font-semibold text-white transition hover:bg-blue-700">
+                                <Plus className="h-3.5 w-3.5" />
+                                <span>Tambah Translok</span>
+                            </button>
+                        </div>
                     )}
                 </div>
+
+                {flash?.success && (
+                    <div className="flex shrink-0 items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-800">
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        <span>{flash.success}</span>
+                    </div>
+                )}
 
                 <div className="grid shrink-0 grid-cols-2 gap-2.5 lg:grid-cols-4">
                     {[
@@ -247,7 +280,7 @@ export default function Index({
                             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
                                 <div>
                                     <h2 className="text-sm font-semibold text-slate-900">{editItem ? 'Ubah Master Translok' : 'Tambah Master Translok'}</h2>
-                                    <p className="text-[11px] text-slate-500">{editItem ? `Kode Translok: ${editItem.kd_translok}` : `Tahun Anggaran ${tahun}`}</p>
+                                    <p className="text-[11px] text-slate-500">Tahun Anggaran {tahun}</p>
                                 </div>
                                 <button type="button" onClick={tutupForm} disabled={processing} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X className="h-4 w-4" /></button>
                             </div>
@@ -366,12 +399,76 @@ export default function Index({
                     document.body
                 )}
 
+                {importOpen && typeof document !== 'undefined' && createPortal(
+                    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-xs">
+                        <section className="flex w-full max-w-xl flex-col rounded-lg border border-slate-200 bg-white shadow-xl">
+                            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
+                                <div className="flex items-center gap-2">
+                                    <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+                                    <div>
+                                        <h2 className="text-sm font-semibold text-slate-900">Import Master Translok</h2>
+                                        <p className="text-[11px] text-slate-500">Tahun Anggaran {tahun}</p>
+                                    </div>
+                                </div>
+                                <button type="button" onClick={() => !importForm.processing && setImportOpen(false)} className="rounded-md p-1 text-slate-400 hover:bg-slate-100">
+                                    <X className="h-4 w-4" />
+                                </button>
+                            </div>
+
+                            <form onSubmit={submitImport} className="space-y-3 p-4 text-xs">
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-blue-100 bg-blue-50/70 px-3 py-2">
+                                    <div className="text-[11px] text-blue-900">
+                                        <p className="font-semibold">Format Kolom Template:</p>
+                                        <p className="font-mono text-blue-700">tim_kerja; uraian; vol_awal; satuan; rate; status</p>
+                                    </div>
+                                    <a href={route('translok.master.template')} className="inline-flex h-7 items-center gap-1.5 rounded-md border border-blue-200 bg-white px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-50">
+                                        <Download className="h-3.5 w-3.5" />
+                                        <span>Download Template</span>
+                                    </a>
+                                </div>
+
+                                <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-300 bg-slate-50/50 px-4 py-6 text-center hover:border-blue-400">
+                                    <input
+                                        type="file"
+                                        accept=".csv,.xlsx,.xls"
+                                        className="hidden"
+                                        disabled={importForm.processing}
+                                        onChange={e => importForm.setData('file', e.target.files?.[0] || null)}
+                                    />
+                                    <Upload className="h-6 w-6 text-slate-400" />
+                                    <p className="mt-1.5 font-semibold text-slate-700">
+                                        {importForm.data.file ? importForm.data.file.name : 'Klik untuk memilih file .csv / .xlsx'}
+                                    </p>
+                                    <p className="mt-0.5 text-[11px] text-slate-400">Otomatis tercatat atas nama: <strong>{auth?.user?.name}</strong></p>
+                                </label>
+
+                                {importForm.errors.file && (
+                                    <p className="flex items-center gap-1 text-[11px] font-medium text-rose-600">
+                                        <AlertCircle className="h-3.5 w-3.5" />
+                                        <span>{importForm.errors.file}</span>
+                                    </p>
+                                )}
+
+                                <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
+                                    <button type="button" onClick={() => setImportOpen(false)} disabled={importForm.processing} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 font-semibold text-slate-700 hover:bg-slate-50">
+                                        <X className="h-3.5 w-3.5" /><span>Batal</span>
+                                    </button>
+                                    <button type="submit" disabled={!importForm.data.file || importForm.processing} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-4 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+                                        {importForm.processing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                                        <span>{importForm.processing ? 'Mengimpor...' : 'Mulai Import'}</span>
+                                    </button>
+                                </div>
+                            </form>
+                        </section>
+                    </div>,
+                    document.body
+                )}
+
                 <ConfirmModal
                     show={Boolean(targetHapus)}
                     title="Konfirmasi Hapus Master Translok"
                     description="Apakah Anda yakin ingin menghapus data Master Translok berikut? Data yang sudah memiliki alokasi perjalanan tidak dapat dihapus."
                     details={targetHapus ? [
-                        { label: 'Kode Translok', value: targetHapus.kd_translok, mono: true },
                         { label: 'Tim Kerja', value: targetHapus.nama_tim || getNamaTim(targetHapus.tim_id) },
                         { label: 'Uraian', value: targetHapus.uraian },
                         { label: 'Pagu Anggaran', value: rupiah(targetHapus.pagu_anggaran), mono: true },
@@ -388,7 +485,7 @@ export default function Index({
                         <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
                             <div className="relative min-w-0 flex-1">
                                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                                <input type="search" value={pencarian} onChange={e => setPencarian(e.target.value)} placeholder="Cari kode, uraian translok, kegiatan, atau tim kerja..." className={`${inputCls('pencarian')} pl-8`} />
+                                <input type="search" value={pencarian} onChange={e => setPencarian(e.target.value)} placeholder="Cari uraian translok, kegiatan, atau tim kerja..." className={`${inputCls('pencarian')} pl-8`} />
                             </div>
                             <CustomSelect value={filterTim} onChange={setFilterTim} options={filterTimList} placeholder="Semua Tim Kerja" className="sm:w-52" searchable />
                             <CustomSelect value={filterStatus} onChange={setFilterStatus} options={STATUS_OPTIONS} placeholder="Semua Status" className="sm:w-36" />
@@ -434,7 +531,7 @@ export default function Index({
                                 <tr>
                                     <th className="w-12 px-3 py-2.5 text-center whitespace-nowrap">No</th>
                                     {activeCols.map(col => (
-                                        <th key={col.key} className={`px-3 py-2.5 ${['kode', 'satuan', 'status'].includes(col.key) ? 'text-center whitespace-nowrap' : ['vol_a', 'rate', 'pagu', 'teralokasi', 'sisa_vol', 'sisa_anggaran'].includes(col.key) ? 'text-right whitespace-nowrap' : ''}`}>
+                                        <th key={col.key} className={`px-3 py-2.5 ${['satuan', 'status'].includes(col.key) ? 'text-center whitespace-nowrap' : ['vol_a', 'rate', 'pagu', 'teralokasi', 'sisa_vol', 'sisa_anggaran'].includes(col.key) ? 'text-right whitespace-nowrap' : ''}`}>
                                             {col.label}
                                         </th>
                                     ))}
@@ -455,11 +552,12 @@ export default function Index({
                                         <td className="px-3 py-2.5 text-center font-mono text-[11px] font-semibold text-slate-500 whitespace-nowrap">{idx + 1}</td>
                                         {activeCols.map(col => {
                                             if (col.key === 'uraian') return (
-                                                <td key={col.key} className="min-w-[220px] px-3 py-2.5">
+                                                <td key={col.key} className="min-w-[240px] px-3 py-2.5">
                                                     <p className="font-medium text-slate-800">{item.uraian || '-'}</p>
                                                     <p className="mt-0.5 text-[11px] text-slate-400">
                                                         {item.nama_tim || getNamaTim(item.tim_id)}
-                                                        {item.kegiatan ? ` · [${item.kegiatan.kd_giat}] ${item.kegiatan.ur_giat}` : ''}
+                                                        {item.kegiatan ? ` · ${item.kegiatan.ur_giat}` : ''}
+                                                        {item.created_by_name ? ` · Oleh ${item.created_by_name}` : ''}
                                                     </p>
                                                 </td>
                                             );
