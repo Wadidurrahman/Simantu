@@ -1,44 +1,103 @@
 <?php
 
-namespace App\Services;
+namespace App\Traits;
 
-use Google\Client;
-use Google\Service\Drive;
-use RuntimeException;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
-class GoogleDriveService
+trait SpreadsheetTemplateTrait
 {
-    private Drive $drive;
+    protected function streamXlsxTemplate(
+        string $filename,
+        string $mainSheetTitle,
+        array $headers,
+        array $sampleRow,
+        array $timNames = [],
+        array $notes = []
+    ): StreamedResponse {
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle($mainSheetTitle);
 
-    public function __construct()
-    {
-        $client = new Client();
-        $client->setApplicationName('SIMANTU');
-        $client->setClientId(config('services.google_drive.client_id'));
-        $client->setClientSecret(config('services.google_drive.client_secret'));
-        $client->setScopes([Drive::DRIVE_FILE]);
-        $client->setAccessType('offline');
-
-        $refreshToken = config('services.google_drive.refresh_token');
-        if (empty($refreshToken)) {
-            throw new RuntimeException('Google Drive Refresh Token belum dikonfigurasi di .env SIMANTU.');
+        foreach ($headers as $colIdx => $header) {
+            $colLetter = Coordinate::stringFromColumnIndex($colIdx + 1);
+            $cell = $sheet->getCell("{$colLetter}1");
+            $cell->setValue($header);
+            $cell->getStyle()->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
+            $cell->getStyle()->getFill()
+                ->setFillType(Fill::FILL_SOLID)
+                ->getStartColor()->setRGB('1D4ED8');
         }
 
-        $token = $client->fetchAccessTokenWithRefreshToken($refreshToken);
-        if (isset($token['error'])) {
-            throw new RuntimeException('Gagal autentikasi Google Drive: ' . ($token['error_description'] ?? $token['error']));
+        foreach ($sampleRow as $colIdx => $val) {
+            $colLetter = Coordinate::stringFromColumnIndex($colIdx + 1);
+            $cell = $sheet->getCell("{$colLetter}2");
+            $cell->setValueExplicit((string) $val, DataType::TYPE_STRING);
         }
 
-        $client->setAccessToken($token);
-        $this->drive = new Drive($client);
+        foreach (range(1, count($headers)) as $colIndex) {
+            $colLetter = Coordinate::stringFromColumnIndex($colIndex);
+            $sheet->getColumnDimension($colLetter)->setAutoSize(true);
+        }
+
+        if (! empty($timNames) || ! empty($notes)) {
+            $refSheet = $spreadsheet->createSheet();
+            $refSheet->setTitle('Referensi_Pengisian');
+
+            $rowCursor = 1;
+            if (! empty($timNames)) {
+                $refSheet->setCellValue("A{$rowCursor}", 'DAFTAR NAMA TIM KERJA VALID (COPY-PASTE KE KOLOM tim_kerja)');
+                $refSheet->getStyle("A{$rowCursor}")->getFont()->setBold(true);
+                $rowCursor++;
+
+                foreach ($timNames as $namaTim) {
+                    $refSheet->setCellValueExplicit("A{$rowCursor}", (string) $namaTim, DataType::TYPE_STRING);
+                    $rowCursor++;
+                }
+                $rowCursor++;
+            }
+
+            if (! empty($notes)) {
+                $refSheet->setCellValue("A{$rowCursor}", 'ATURAN PENGISIAN:');
+                $refSheet->getStyle("A{$rowCursor}")->getFont()->setBold(true);
+                $rowCursor++;
+
+                foreach ($notes as $note) {
+                    $refSheet->setCellValue("A{$rowCursor}", "- {$note}");
+                    $rowCursor++;
+                }
+            }
+
+            $refSheet->getColumnDimension('A')->setAutoSize(true);
+        }
+
+        $spreadsheet->setActiveSheetIndex(0);
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            $writer = new Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 
-    public function download(string $fileId)
+    protected function parseSpreadsheetRows($file): array
     {
-        if (empty($fileId)) {
-            throw new RuntimeException('Google Drive File ID tidak boleh kosong.');
+        $ext = strtolower($file->getClientOriginalExtension());
+        if (in_array($ext, ['xlsx', 'xls'], true)) {
+            $spreadsheet = IOFactory::load($file->getRealPath());
+            return $spreadsheet->getSheet(0)->toArray(null, true, true, false);
         }
 
-        return $this->drive->files->get($fileId, ['alt' => 'media']);
+        $content = preg_replace('/^\xEF\xBB\xBF/', '', file_get_contents($file->getRealPath()));
+        $lines = preg_split('/\r\n|\r|\n/', trim($content));
+        $delimiter = substr_count($lines[0] ?? '', ';') >= substr_count($lines[0] ?? '', ',') ? ';' : ',';
+
+        return array_map(fn ($line) => str_getcsv($line, $delimiter), $lines);
     }
 }

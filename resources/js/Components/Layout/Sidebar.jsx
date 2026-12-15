@@ -72,7 +72,7 @@ const navigationItems = [
             { name: 'Rekapitulasi', routeName: 'laporan.rekap', roles: ['admin', 'pimpinan', 'ketua_tim'] },
             { name: 'Monitoring Anggaran', routeName: 'laporan.anggaran', roles: ['admin', 'pimpinan', 'ketua_tim'] },
             {
-                name: 'Dokumentasi Android',
+                name: 'Laporan Kegiatan',
                 routeName: 'laporan.dokumentasi-android',
                 fallbackHref: '/laporan/dokumentasi-android',
                 roles: ['admin', 'pimpinan', 'ketua_tim', 'pegawai'],

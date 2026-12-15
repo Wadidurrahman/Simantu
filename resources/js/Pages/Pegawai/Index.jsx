@@ -63,6 +63,21 @@ const ROLE_LABELS = {
     pegawai: 'Pegawai',
 };
 
+const ROLE_FILTER_OPTIONS = [
+    { value: 'semua', label: 'Semua Hak Akses' },
+    { value: 'ketua_tim', label: 'Ketua Tim' },
+    { value: 'pegawai', label: 'Pegawai' },
+    { value: 'operator', label: 'Operator' },
+    { value: 'pimpinan', label: 'Pimpinan' },
+    { value: 'super_admin', label: 'Super Admin' },
+];
+
+const STATUS_FILTER_OPTIONS = [
+    { value: 'semua', label: 'Semua Status' },
+    { value: 'aktif', label: 'Aktif' },
+    { value: 'nonaktif', label: 'Nonaktif' },
+];
+
 const GENDER_OPTIONS = [
     { value: 'laki-laki', label: 'Laki-laki' },
     { value: 'perempuan', label: 'Perempuan' },
@@ -193,6 +208,7 @@ export default function Index({
     permissions = {},
 }) {
     const [pencarian, setPencarian] = useState('');
+    const [filterRole, setFilterRole] = useState('semua');
     const [filterStatus, setFilterStatus] = useState('semua');
     const [jumpNo, setJumpNo] = useState('');
     const [highlightedId, setHighlightedId] = useState(null);
@@ -306,14 +322,18 @@ export default function Index({
                 String(value ?? '').toLowerCase().includes(kataKunci)
             );
 
+            const cocokRole =
+                filterRole === 'semua' ||
+                String(item.role) === String(filterRole);
+
             const cocokStatus =
                 filterStatus === 'semua' ||
                 (filterStatus === 'aktif' && item.is_active) ||
                 (filterStatus === 'nonaktif' && !item.is_active);
 
-            return cocokPencarian && cocokStatus;
+            return cocokPencarian && cocokRole && cocokStatus;
         });
-    }, [pegawai, pencarian, filterStatus]);
+    }, [pegawai, pencarian, filterRole, filterStatus]);
 
     const activeColumns = useMemo(
         () => ALL_COLUMNS.filter(c => visibleCols[c.key]),
@@ -930,15 +950,23 @@ export default function Index({
                                 />
                             </div>
 
-                            <select
-                                value={filterStatus}
-                                onChange={e => setFilterStatus(e.target.value)}
-                                className={`${kelasInput('status')} h-8 sm:w-40`}
-                            >
-                                <option value="semua">Semua Status</option>
-                                <option value="aktif">Aktif</option>
-                                <option value="nonaktif">Nonaktif</option>
-                            </select>
+                            <div className="sm:w-44">
+                                <CustomSelect
+                                    value={filterRole}
+                                    onChange={setFilterRole}
+                                    options={ROLE_FILTER_OPTIONS}
+                                    placeholder="Semua Hak Akses"
+                                />
+                            </div>
+
+                            <div className="sm:w-36">
+                                <CustomSelect
+                                    value={filterStatus}
+                                    onChange={setFilterStatus}
+                                    options={STATUS_FILTER_OPTIONS}
+                                    placeholder="Semua Status"
+                                />
+                            </div>
                         </div>
 
                         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -994,7 +1022,12 @@ export default function Index({
 
                             <button
                                 type="button"
-                                onClick={() => { setPencarian(''); setFilterStatus('semua'); setJumpNo(''); }}
+                                onClick={() => {
+                                    setPencarian('');
+                                    setFilterRole('semua');
+                                    setFilterStatus('semua');
+                                    setJumpNo('');
+                                }}
                                 className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                             >
                                 <RotateCcw className="h-3.5 w-3.5" />
@@ -1033,7 +1066,7 @@ export default function Index({
                                                 Tidak ada pegawai ditemukan
                                             </p>
                                             <p className="mt-0.5 text-[11px] text-slate-400">
-                                                Periksa pencarian atau filter status.
+                                                Periksa pencarian atau filter hak akses dan status.
                                             </p>
                                         </td>
                                     </tr>
