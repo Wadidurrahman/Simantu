@@ -88,7 +88,7 @@ class DokumentasiAndroidController extends Controller
                 'tanggal_mulai' => $item->tanggal_mulai,
                 'tanggal_selesai' => $item->tanggal_selesai,
                 'tim_id' => $item->tim_id,
-                'kd_tim' => $item->kd_tim,
+                'kd_tim' => $item->kd_tim ?? '',
                 'nama_tim' => $item->nama_tim,
                 'nama_pelapor' => $item->nama_pelapor,
                 'nip_pelapor' => $item->nip_pelapor,
