@@ -39,6 +39,20 @@ Route::get('/portal-promosi/{filename}', [PortalPromosiController::class, 'gamba
     ->where('filename', '[A-Za-z0-9._-]+')
     ->name('portal-promosi.gambar');
 
+Route::domain('bps3574.my.id')->group(function () {
+    Route::any('/{any}', function (Request $request, string $any) {
+        $qs = $request->getQueryString();
+        return redirect()->away('https://simantu.bps3574.my.id/' . ltrim($any, '/') . ($qs ? "?{$qs}" : ''), 302);
+    })->where('any', '(?!portal-promosi/).+');
+});
+
+Route::domain('www.bps3574.my.id')->group(function () {
+    Route::any('/{any}', function (Request $request, string $any) {
+        $qs = $request->getQueryString();
+        return redirect()->away('https://simantu.bps3574.my.id/' . ltrim($any, '/') . ($qs ? "?{$qs}" : ''), 302);
+    })->where('any', '(?!portal-promosi/).+');
+});
+
 Route::middleware('auth')->group(function () {
     Route::put('/force-password-update', [ProfileController::class, 'forceUpdatePassword'])->name('password.force.update');
 
