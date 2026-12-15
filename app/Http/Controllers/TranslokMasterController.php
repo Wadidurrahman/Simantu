@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Traits\SpreadsheetTemplateTrait;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,6 +16,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TranslokMasterController extends Controller
 {
+    use SpreadsheetTemplateTrait;
+
     public function index(Request $request): Response
     {
         $pengguna = $request->user();
@@ -304,22 +307,36 @@ class TranslokMasterController extends Controller
         return back()->with('success', 'Master translok berhasil dihapus.');
     }
 
-    public function downloadTemplate(): StreamedResponse
+    public function downloadTemplate(Request $request): StreamedResponse
     {
-        $headers = [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="template_master_translok.csv"',
-        ];
+        $tahun = $this->tahunAktif($request);
 
-        $callback = function () {
-            $file = fopen('php://output', 'w');
-            fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
-            fputcsv($file, ['tim_kerja', 'uraian', 'vol_awal', 'satuan', 'rate', 'status'], ';');
-            fputcsv($file, ['Tim Statistik Sosial', 'Perjalanan dinas pengawasan lapangan survei', '20', 'O-K', '150000', 'aktif'], ';');
-            fclose($file);
-        };
+        $queryTim = DB::table('tb_tim')
+            ->where('tahun', (string) $tahun)
+            ->where('status', 'aktif');
 
-        return response()->stream($callback, 200, $headers);
+        $this->batasiTim($queryTim, $request, 'id');
+
+        $timNames = $queryTim
+            ->orderBy('nama_tim')
+            ->pluck('nama_tim')
+            ->all();
+
+        $contohTim = $timNames[0] ?? 'Tim Statistik Sosial';
+
+        return $this->streamXlsxTemplate(
+            "template_master_translok_{$tahun}.xlsx",
+            'Master_Translok',
+            ['tim_kerja', 'uraian', 'vol_awal', 'satuan', 'rate', 'status'],
+            [$contohTim, 'Perjalanan dinas pengawasan lapangan survei', '20', 'O-K', '150000', 'aktif'],
+            $timNames,
+            [
+                'Hapus baris ke-2 (baris contoh) sebelum mengunggah file.',
+                'Kolom tim_kerja wajib persis sama dengan daftar nama tim pada sheet ini.',
+                'Kolom vol_awal dan rate diisi angka murni tanpa titik, koma, atau Rp.',
+                'Kolom status diisi: aktif, draft, atau ditutup.',
+            ]
+        );
     }
 
     public function importExcel(Request $request): RedirectResponse
@@ -327,12 +344,12 @@ class TranslokMasterController extends Controller
         $this->authorizeManage($request);
 
         $request->validate([
-            'file' => ['required', 'file', 'mimes:csv,txt,xlsx,xls', 'max:5120'],
+            'file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'max:5120'],
         ]);
 
         $tahun = $this->tahunAktif($request);
         $pengguna = $request->user();
-        $rows = $this->parseSpreadsheetFile($request->file('file'));
+        $rows = $this->parseSpreadsheetRows($request->file('file'));
 
         if (count($rows) < 2) {
             return back()->withErrors(['file' => 'File kosong atau tidak memiliki baris data.']);
@@ -344,6 +361,67 @@ class TranslokMasterController extends Controller
             ->where('status', 'aktif')
             ->get();
 
+        $prepared = [];
+        $rowErrors = [];
+
+        foreach (array_slice($rows, 1) as $idx => $row) {
+            $excelRow = $idx + 2;
+            if (empty(array_filter($row, fn ($v) => trim((string) $v) !== ''))) {
+                continue;
+            }
+
+            $item = array_combine($header, array_pad($row, count($header), null));
+            $timKey = mb_strtolower(trim((string) ($item['tim_kerja'] ?? '')));
+            $uraian = trim((string) ($item['uraian'] ?? ''));
+            $vol = (int) preg_replace('/\D/', '', (string) ($item['vol_awal'] ?? ''));
+            $rate = (float) preg_replace('/[^\d.]/', '', (string) ($item['rate'] ?? ''));
+
+            if ($timKey === '' || $uraian === '') {
+                $rowErrors[] = "Baris {$excelRow}: kolom tim_kerja dan uraian wajib diisi.";
+                continue;
+            }
+
+            $tim = $timList->first(fn ($t) => mb_strtolower(trim($t->nama_tim)) === $timKey)
+                ?? $timList->first(fn ($t) => str_contains(mb_strtolower(trim($t->nama_tim)), $timKey));
+
+            if (! $tim) {
+                $rowErrors[] = "Baris {$excelRow}: Tim Kerja '{$item['tim_kerja']}' tidak ditemukan pada TA {$tahun}.";
+                continue;
+            }
+
+            if ($pengguna->role === 'ketua_tim' && (int) $tim->ketua_id !== (int) $pengguna->id) {
+                $rowErrors[] = "Baris {$excelRow}: Anda tidak memiliki akses ke Tim Kerja '{$tim->nama_tim}'.";
+                continue;
+            }
+
+            if ($vol < 1) {
+                $rowErrors[] = "Baris {$excelRow}: vol_awal harus minimal 1.";
+                continue;
+            }
+
+            $statusRaw = mb_strtolower(trim((string) ($item['status'] ?? 'aktif')));
+            $status = in_array($statusRaw, ['draft', 'aktif', 'ditutup'], true) ? $statusRaw : 'aktif';
+
+            $prepared[] = [
+                'tim_id' => $tim->id,
+                'uraian' => $uraian,
+                'vol_a' => $vol,
+                'satuan' => trim((string) ($item['satuan'] ?? 'O-K')) ?: 'O-K',
+                'rate' => $rate,
+                'status' => $status,
+            ];
+        }
+
+        if (! empty($rowErrors)) {
+            return back()->withErrors([
+                'file' => 'Import dibatalkan karena ditemukan kesalahan: ' . implode(' | ', array_slice($rowErrors, 0, 5)),
+            ]);
+        }
+
+        if (empty($prepared)) {
+            return back()->withErrors(['file' => 'Tidak ada baris data valid untuk diimpor.']);
+        }
+
         $namaKunci = 'simantu_translok_master_' . $tahun;
         $kunci = DB::selectOne('SELECT GET_LOCK(?, 10) AS berhasil', [$namaKunci]);
 
@@ -351,84 +429,37 @@ class TranslokMasterController extends Controller
             return back()->withErrors(['file' => 'Proses kode translok sedang sibuk. Silakan coba beberapa detik lagi.']);
         }
 
-        $inserted = 0;
-
         try {
-            DB::transaction(function () use ($rows, $header, $tahun, $timList, $pengguna, &$inserted) {
+            DB::transaction(function () use ($prepared, $tahun, $pengguna) {
                 $maksimal = (int) DB::table('tb_translok_master')
                     ->where('tahun', (string) $tahun)
                     ->whereRaw("kd_translok REGEXP '^[0-9]+$'")
                     ->selectRaw('MAX(CAST(kd_translok AS UNSIGNED)) AS maksimal')
                     ->value('maksimal');
 
-                foreach (array_slice($rows, 1) as $row) {
-                    if (empty(array_filter($row))) {
-                        continue;
-                    }
-
-                    $item = array_combine($header, array_pad($row, count($header), null));
-                    $timKey = mb_strtolower(trim((string) ($item['tim_kerja'] ?? '')));
-                    $uraian = trim((string) ($item['uraian'] ?? ''));
-
-                    if ($timKey === '' || $uraian === '') {
-                        continue;
-                    }
-
-                    $tim = $timList->first(fn ($t) => mb_strtolower(trim($t->nama_tim)) === $timKey)
-                        ?? $timList->first(fn ($t) => str_contains(mb_strtolower(trim($t->nama_tim)), $timKey));
-
-                    if (! $tim) {
-                        continue;
-                    }
-
-                    if ($pengguna->role === 'ketua_tim' && (int) $tim->ketua_id !== (int) $pengguna->id) {
-                        continue;
-                    }
-
+                foreach ($prepared as $row) {
                     $maksimal++;
-                    $kodeBaru = str_pad((string) $maksimal, 3, '0', STR_PAD_LEFT);
-                    $statusRaw = mb_strtolower(trim((string) ($item['status'] ?? 'aktif')));
-                    $status = in_array($statusRaw, ['draft', 'aktif', 'ditutup'], true) ? $statusRaw : 'aktif';
-
                     DB::table('tb_translok_master')->insert([
                         'tahun' => (string) $tahun,
-                        'tim_id' => $tim->id,
+                        'tim_id' => $row['tim_id'],
                         'kegiatan_id' => null,
-                        'kd_translok' => $kodeBaru,
-                        'uraian' => $uraian,
-                        'vol_a' => max(1, (int) preg_replace('/\D/', '', (string) ($item['vol_awal'] ?? 1))),
-                        'satuan' => trim((string) ($item['satuan'] ?? 'O-K')) ?: 'O-K',
-                        'rate' => (float) preg_replace('/[^\d.]/', '', (string) ($item['rate'] ?? 0)),
-                        'status' => $status,
+                        'kd_translok' => str_pad((string) $maksimal, 3, '0', STR_PAD_LEFT),
+                        'uraian' => $row['uraian'],
+                        'vol_a' => $row['vol_a'],
+                        'satuan' => $row['satuan'],
+                        'rate' => $row['rate'],
+                        'status' => $row['status'],
                         'created_by' => $pengguna->id,
                         'created_at' => now(),
                         'updated_at' => now(),
                     ]);
-
-                    $inserted++;
                 }
             }, 3);
         } finally {
             DB::selectOne('SELECT RELEASE_LOCK(?) AS dilepas', [$namaKunci]);
         }
 
-        return back()->with('success', "Berhasil mengimpor {$inserted} data Master Translok.");
-    }
-
-    private function parseSpreadsheetFile($file): array
-    {
-        $ext = strtolower($file->getClientOriginalExtension());
-        if (in_array($ext, ['xlsx', 'xls'], true) && class_exists(\PhpOffice\PhpSpreadsheet\IOFactory::class)) {
-            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file->getRealPath());
-
-            return $spreadsheet->getActiveSheet()->toArray(null, true, true, false);
-        }
-
-        $content = preg_replace('/^\xEF\xBB\xBF/', '', file_get_contents($file->getRealPath()));
-        $lines = preg_split('/\r\n|\r|\n/', trim($content));
-        $delimiter = substr_count($lines[0] ?? '', ';') >= substr_count($lines[0] ?? '', ',') ? ';' : ',';
-
-        return array_map(fn ($line) => str_getcsv($line, $delimiter), $lines);
+        return back()->with('success', 'Berhasil mengimpor ' . count($prepared) . ' data Master Translok.');
     }
 
     private function tahunAktif(Request $request): int

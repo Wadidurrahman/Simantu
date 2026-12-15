@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\KegiatanRequest;
 use App\Models\Kegiatan;
 use App\Models\User;
+use App\Traits\SpreadsheetTemplateTrait;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +16,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class KegiatanController extends Controller
 {
+    use SpreadsheetTemplateTrait;
+
     public function index(Request $request): Response
     {
         $pengguna = $request->user();
@@ -263,22 +266,40 @@ class KegiatanController extends Controller
         return back()->with('success', 'Kegiatan berhasil dihapus.');
     }
 
-    public function downloadTemplate(): StreamedResponse
+    public function downloadTemplate(Request $request): StreamedResponse
     {
-        $headers = [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="template_master_kegiatan.csv"',
-        ];
+        $tahun = $this->tahunAktif($request);
+        $pengguna = $request->user();
 
-        $callback = function () {
-            $file = fopen('php://output', 'w');
-            fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
-            fputcsv($file, ['tim_kerja', 'uraian_kegiatan', 'satuan', 'rate_honor', 'tanggal_mulai', 'tanggal_selesai', 'status'], ';');
-            fputcsv($file, ['Tim Statistik Sosial', 'Honor petugas pencacahan lapangan (PCL)', 'O-B', '3500000', '2026-05-01', '2026-05-31', 'aktif'], ';');
-            fclose($file);
-        };
+        $queryTim = DB::table('tb_tim')
+            ->where('tahun', (string) $tahun)
+            ->where('status', 'aktif');
 
-        return response()->stream($callback, 200, $headers);
+        if ($pengguna->role === 'ketua_tim') {
+            $queryTim->where('ketua_id', $pengguna->id);
+        }
+
+        $timNames = $queryTim
+            ->orderBy('nama_tim')
+            ->pluck('nama_tim')
+            ->all();
+
+        $contohTim = $timNames[0] ?? 'Tim Statistik Sosial';
+
+        return $this->streamXlsxTemplate(
+            "template_master_kegiatan_{$tahun}.xlsx",
+            'Master_Kegiatan',
+            ['tim_kerja', 'uraian_kegiatan', 'satuan', 'rate_honor', 'tanggal_mulai', 'tanggal_selesai', 'status'],
+            [$contohTim, 'Honor petugas pencacahan lapangan (PCL)', 'O-B', '3500000', "{$tahun}-05-01", "{$tahun}-05-31", 'aktif'],
+            $timNames,
+            [
+                'Hapus baris ke-2 (baris contoh) sebelum mengunggah file.',
+                'Kolom tim_kerja wajib persis sama dengan daftar nama tim pada sheet ini.',
+                'Kolom rate_honor diisi angka murni tanpa titik, koma, atau Rp.',
+                'Format tanggal: YYYY-MM-DD (boleh dikosongkan).',
+                'Kolom status diisi: aktif atau nonaktif.',
+            ]
+        );
     }
 
     public function importExcel(Request $request): RedirectResponse
@@ -287,11 +308,11 @@ class KegiatanController extends Controller
         abort_unless(in_array($pengguna->role, ['super_admin', 'operator', 'ketua_tim'], true), 403);
 
         $request->validate([
-            'file' => ['required', 'file', 'mimes:csv,txt,xlsx,xls', 'max:5120'],
+            'file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'max:5120'],
         ]);
 
         $tahun = $this->tahunAktif($request);
-        $rows = $this->parseSpreadsheetFile($request->file('file'));
+        $rows = $this->parseSpreadsheetRows($request->file('file'));
 
         if (count($rows) < 2) {
             return back()->withErrors(['file' => 'File kosong atau tidak memiliki baris data.']);
@@ -303,73 +324,84 @@ class KegiatanController extends Controller
             ->where('status', 'aktif')
             ->get();
 
-        $inserted = 0;
+        $prepared = [];
+        $rowErrors = [];
 
-        DB::transaction(function () use ($rows, $header, $tahun, $timList, $pengguna, &$inserted) {
-            foreach (array_slice($rows, 1) as $row) {
-                if (empty(array_filter($row))) {
-                    continue;
-                }
+        foreach (array_slice($rows, 1) as $idx => $row) {
+            $excelRow = $idx + 2;
+            if (empty(array_filter($row, fn ($v) => trim((string) $v) !== ''))) {
+                continue;
+            }
 
-                $item = array_combine($header, array_pad($row, count($header), null));
-                $timKey = mb_strtolower(trim((string) ($item['tim_kerja'] ?? '')));
-                $uraian = trim((string) ($item['uraian_kegiatan'] ?? ''));
+            $item = array_combine($header, array_pad($row, count($header), null));
+            $timKey = mb_strtolower(trim((string) ($item['tim_kerja'] ?? '')));
+            $uraian = trim((string) ($item['uraian_kegiatan'] ?? ''));
 
-                if ($timKey === '' || $uraian === '') {
-                    continue;
-                }
+            if ($timKey === '' || $uraian === '') {
+                $rowErrors[] = "Baris {$excelRow}: kolom tim_kerja dan uraian_kegiatan wajib diisi.";
+                continue;
+            }
 
-                $tim = $timList->first(fn ($t) => mb_strtolower(trim($t->nama_tim)) === $timKey)
-                    ?? $timList->first(fn ($t) => str_contains(mb_strtolower(trim($t->nama_tim)), $timKey));
+            $tim = $timList->first(fn ($t) => mb_strtolower(trim($t->nama_tim)) === $timKey)
+                ?? $timList->first(fn ($t) => str_contains(mb_strtolower(trim($t->nama_tim)), $timKey));
 
-                if (! $tim) {
-                    continue;
-                }
+            if (! $tim) {
+                $rowErrors[] = "Baris {$excelRow}: Tim Kerja '{$item['tim_kerja']}' tidak ditemukan pada TA {$tahun}.";
+                continue;
+            }
 
-                if ($pengguna->role === 'ketua_tim' && (int) $tim->ketua_id !== (int) $pengguna->id) {
-                    continue;
-                }
+            if ($pengguna->role === 'ketua_tim' && (int) $tim->ketua_id !== (int) $pengguna->id) {
+                $rowErrors[] = "Baris {$excelRow}: Anda tidak memiliki akses ke Tim Kerja '{$tim->nama_tim}'.";
+                continue;
+            }
 
-                $kodeTim = $this->kodeTim($tim);
+            $isActive = mb_strtolower(trim((string) ($item['status'] ?? 'aktif'))) !== 'nonaktif';
+
+            $prepared[] = [
+                'tim' => $tim,
+                'ur_giat' => $uraian,
+                'satuan' => trim((string) ($item['satuan'] ?? 'O-B')) ?: 'O-B',
+                'hr_satuan' => (float) preg_replace('/[^\d.]/', '', (string) ($item['rate_honor'] ?? 0)),
+                'tanggal_mulai' => $this->normalizeDate($item['tanggal_mulai'] ?? null),
+                'tanggal_selesai' => $this->normalizeDate($item['tanggal_selesai'] ?? null),
+                'status' => $isActive ? 'berjalan' : 'draft',
+                'is_active' => $isActive,
+            ];
+        }
+
+        if (! empty($rowErrors)) {
+            return back()->withErrors([
+                'file' => 'Import dibatalkan karena ditemukan kesalahan: ' . implode(' | ', array_slice($rowErrors, 0, 5)),
+            ]);
+        }
+
+        if (empty($prepared)) {
+            return back()->withErrors(['file' => 'Tidak ada baris data valid untuk diimpor.']);
+        }
+
+        DB::transaction(function () use ($prepared, $tahun, $pengguna) {
+            foreach ($prepared as $row) {
+                $kodeTim = $this->kodeTim($row['tim']);
                 $kodeKegiatan = $this->kodeKegiatanBaru($tahun, $kodeTim);
-                $isActive = mb_strtolower(trim((string) ($item['status'] ?? 'aktif'))) !== 'nonaktif';
 
                 Kegiatan::create([
                     'tahun' => (string) $tahun,
-                    'tim_id' => $tim->id,
+                    'tim_id' => $row['tim']->id,
                     'kd_tim' => $kodeTim,
                     'kd_giat' => $kodeKegiatan,
-                    'ur_giat' => $uraian,
-                    'satuan' => trim((string) ($item['satuan'] ?? 'O-B')) ?: 'O-B',
-                    'hr_satuan' => (float) preg_replace('/[^\d.]/', '', (string) ($item['rate_honor'] ?? 0)),
-                    'tanggal_mulai' => $this->normalizeDate($item['tanggal_mulai'] ?? null),
-                    'tanggal_selesai' => $this->normalizeDate($item['tanggal_selesai'] ?? null),
-                    'status' => $isActive ? 'berjalan' : 'draft',
-                    'is_active' => $isActive,
+                    'ur_giat' => $row['ur_giat'],
+                    'satuan' => $row['satuan'],
+                    'hr_satuan' => $row['hr_satuan'],
+                    'tanggal_mulai' => $row['tanggal_mulai'],
+                    'tanggal_selesai' => $row['tanggal_selesai'],
+                    'status' => $row['status'],
+                    'is_active' => $row['is_active'],
                     'created_by' => $pengguna->id,
                 ]);
-
-                $inserted++;
             }
         }, 3);
 
-        return back()->with('success', "Berhasil mengimpor {$inserted} data Master Honor Kegiatan.");
-    }
-
-    private function parseSpreadsheetFile($file): array
-    {
-        $ext = strtolower($file->getClientOriginalExtension());
-        if (in_array($ext, ['xlsx', 'xls'], true) && class_exists(\PhpOffice\PhpSpreadsheet\IOFactory::class)) {
-            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file->getRealPath());
-
-            return $spreadsheet->getActiveSheet()->toArray(null, true, true, false);
-        }
-
-        $content = preg_replace('/^\xEF\xBB\xBF/', '', file_get_contents($file->getRealPath()));
-        $lines = preg_split('/\r\n|\r|\n/', trim($content));
-        $delimiter = substr_count($lines[0] ?? '', ';') >= substr_count($lines[0] ?? '', ',') ? ';' : ',';
-
-        return array_map(fn ($line) => str_getcsv($line, $delimiter), $lines);
+        return back()->with('success', 'Berhasil mengimpor ' . count($prepared) . ' data Master Honor Kegiatan.');
     }
 
     private function normalizeDate($raw): ?string
@@ -380,6 +412,10 @@ class KegiatanController extends Controller
         }
 
         try {
+            if (is_numeric($val)) {
+                return \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject((float) $val)->format('Y-m-d');
+            }
+
             return \Carbon\Carbon::parse($val)->format('Y-m-d');
         } catch (\Throwable) {
             return null;

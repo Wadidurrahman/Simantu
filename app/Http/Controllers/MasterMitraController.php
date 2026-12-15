@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Traits\SpreadsheetTemplateTrait;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -13,6 +14,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MasterMitraController extends Controller
 {
+    use SpreadsheetTemplateTrait;
+
     private const DEFAULT_MITRA_PASSWORD = '12345678';
 
     public function index(Request $request)
@@ -214,125 +217,139 @@ class MasterMitraController extends Controller
 
     public function downloadTemplate(): StreamedResponse
     {
-        $headers = [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="template_master_mitra.csv"',
-        ];
-
-        $callback = function () {
-            $file = fopen('php://output', 'w');
-            fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
-            fputcsv($file, ['id_sobat', 'nama', 'email', 'no_hp', 'jenis_kelamin', 'status'], ';');
-            fputcsv($file, ['357423010001', 'Ahmad Fauzi', 'ahmad.mitra@example.com', '081234567890', 'laki-laki', 'aktif'], ';');
-            fclose($file);
-        };
-
-        return response()->stream($callback, 200, $headers);
+        return $this->streamXlsxTemplate(
+            'template_master_mitra.xlsx',
+            'Master_Mitra',
+            ['id_sobat', 'nama', 'email', 'no_hp', 'jenis_kelamin', 'status'],
+            ['357423010001', 'Ahmad Fauzi', 'ahmad.mitra@example.com', '081234567890', 'laki-laki', 'aktif'],
+            [],
+            [
+                'Hapus baris ke-2 (baris contoh) sebelum mengunggah file.',
+                'Kolom id_sobat dan no_hp otomatis tersimpan sebagai teks agar angka 0 di depan tidak hilang.',
+                'Kolom nama wajib diisi.',
+                'Kolom jenis_kelamin diisi: laki-laki atau perempuan.',
+                'Kolom status diisi: aktif atau nonaktif.',
+            ]
+        );
     }
 
     public function importExcel(Request $request)
     {
         $request->validate([
-            'file' => ['required', 'file', 'mimes:csv,txt,xlsx,xls', 'max:5120'],
+            'file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'max:5120'],
         ]);
 
-        $rows = $this->parseSpreadsheetFile($request->file('file'));
+        $rows = $this->parseSpreadsheetRows($request->file('file'));
         if (count($rows) < 2) {
             return back()->withErrors(['file' => 'File kosong atau tidak memiliki baris data.']);
         }
 
         $header = array_map(fn ($h) => mb_strtolower(trim((string) $h)), $rows[0]);
         $creatorId = $request->user()?->id;
-        $processed = 0;
 
-        DB::transaction(function () use ($rows, $header, $creatorId, &$processed) {
-            foreach (array_slice($rows, 1) as $row) {
-                if (empty(array_filter($row))) {
-                    continue;
-                }
+        $prepared = [];
+        $rowErrors = [];
 
-                $item = array_combine($header, array_pad($row, count($header), null));
-                $nama = trim((string) ($item['nama'] ?? ''));
-                $idSobat = trim((string) ($item['id_sobat'] ?? ''));
+        foreach (array_slice($rows, 1) as $idx => $row) {
+            $excelRow = $idx + 2;
+            if (empty(array_filter($row, fn ($v) => trim((string) $v) !== ''))) {
+                continue;
+            }
 
-                if ($nama === '') {
-                    continue;
-                }
+            $item = array_combine($header, array_pad($row, count($header), null));
+            $nama = trim((string) ($item['nama'] ?? ''));
+            $idSobat = trim((string) ($item['id_sobat'] ?? ''));
 
-                $jkRaw = mb_strtolower(trim((string) ($item['jenis_kelamin'] ?? '')));
-                $jk = in_array($jkRaw, ['l', 'laki-laki', 'laki', 'pria'], true) ? 'laki-laki'
-                    : (in_array($jkRaw, ['p', 'perempuan', 'wanita'], true) ? 'perempuan' : null);
+            if ($nama === '') {
+                $rowErrors[] = "Baris {$excelRow}: kolom nama wajib diisi.";
+                continue;
+            }
 
-                $status = mb_strtolower(trim((string) ($item['status'] ?? 'aktif'))) === 'nonaktif' ? 'nonaktif' : 'aktif';
-                $email = trim((string) ($item['email'] ?? '')) ?: null;
-                $noHp = trim((string) ($item['no_hp'] ?? '')) ?: null;
+            $email = trim((string) ($item['email'] ?? '')) ?: null;
+            if ($email !== null && ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $rowErrors[] = "Baris {$excelRow}: format email '{$email}' tidak valid.";
+                continue;
+            }
 
-                $existing = $idSobat !== '' ? DB::table('tb_mitra')->where('id_sobat', $idSobat)->first() : null;
+            $jkRaw = mb_strtolower(trim((string) ($item['jenis_kelamin'] ?? '')));
+            $jk = in_array($jkRaw, ['l', 'laki-laki', 'laki', 'pria'], true) ? 'laki-laki'
+                : (in_array($jkRaw, ['p', 'perempuan', 'wanita'], true) ? 'perempuan' : null);
+
+            $status = mb_strtolower(trim((string) ($item['status'] ?? 'aktif'))) === 'nonaktif' ? 'nonaktif' : 'aktif';
+            $noHp = trim((string) ($item['no_hp'] ?? '')) ?: null;
+
+            $prepared[] = [
+                'id_sobat' => $idSobat,
+                'nama' => $nama,
+                'email' => $email,
+                'no_hp' => $noHp,
+                'jk' => $jk,
+                'status' => $status,
+            ];
+        }
+
+        if (! empty($rowErrors)) {
+            return back()->withErrors([
+                'file' => 'Import dibatalkan karena ditemukan kesalahan: ' . implode(' | ', array_slice($rowErrors, 0, 5)),
+            ]);
+        }
+
+        if (empty($prepared)) {
+            return back()->withErrors(['file' => 'Tidak ada baris data valid untuk diimpor.']);
+        }
+
+        DB::transaction(function () use ($prepared, $creatorId) {
+            foreach ($prepared as $row) {
+                $existing = $row['id_sobat'] !== ''
+                    ? DB::table('tb_mitra')->where('id_sobat', $row['id_sobat'])->first()
+                    : null;
 
                 if ($existing) {
                     DB::table('tb_mitra')->where('id', $existing->id)->update([
-                        'nama' => $nama,
-                        'email' => $email ?? $existing->email,
-                        'no_hp' => $noHp ?? $existing->no_hp,
-                        'jenis_kelamin' => $jk ?? $existing->jenis_kelamin,
-                        'status' => $status,
+                        'nama' => $row['nama'],
+                        'email' => $row['email'] ?? $existing->email,
+                        'no_hp' => $row['no_hp'] ?? $existing->no_hp,
+                        'jenis_kelamin' => $row['jk'] ?? $existing->jenis_kelamin,
+                        'status' => $row['status'],
                         'updated_at' => now('Asia/Jakarta'),
                     ]);
 
                     if ($existing->user_id) {
                         DB::table('users')->where('id', $existing->user_id)->update([
-                            'name' => $nama,
-                            'jenis_kelamin' => $jk ?? $existing->jenis_kelamin,
-                            'no_hp' => $noHp ?? $existing->no_hp,
-                            'status' => $status,
+                            'name' => $row['nama'],
+                            'jenis_kelamin' => $row['jk'] ?? $existing->jenis_kelamin,
+                            'no_hp' => $row['no_hp'] ?? $existing->no_hp,
+                            'status' => $row['status'],
                             'updated_at' => now('Asia/Jakarta'),
                         ]);
                     }
                 } else {
                     $account = $this->findOrCreateMitraUser(
-                        $nama,
-                        $idSobat !== '' ? $idSobat : null,
-                        $email,
-                        $noHp,
-                        $jk,
-                        $status
+                        $row['nama'],
+                        $row['id_sobat'] !== '' ? $row['id_sobat'] : null,
+                        $row['email'],
+                        $row['no_hp'],
+                        $row['jk'],
+                        $row['status']
                     );
 
                     DB::table('tb_mitra')->insert([
-                        'id_sobat' => $idSobat !== '' ? $idSobat : null,
+                        'id_sobat' => $row['id_sobat'] !== '' ? $row['id_sobat'] : null,
                         'user_id' => $account['id'],
-                        'nama' => $nama,
-                        'email' => $email,
-                        'no_hp' => $noHp,
-                        'jenis_kelamin' => $jk,
-                        'status' => $status,
+                        'nama' => $row['nama'],
+                        'email' => $row['email'],
+                        'no_hp' => $row['no_hp'],
+                        'jenis_kelamin' => $row['jk'],
+                        'status' => $row['status'],
                         'created_by' => $creatorId,
                         'created_at' => now('Asia/Jakarta'),
                         'updated_at' => now('Asia/Jakarta'),
                     ]);
                 }
-
-                $processed++;
             }
         });
 
-        return back()->with('success', "Berhasil memproses {$processed} data Mitra.");
-    }
-
-    private function parseSpreadsheetFile($file): array
-    {
-        $ext = strtolower($file->getClientOriginalExtension());
-        if (in_array($ext, ['xlsx', 'xls'], true) && class_exists(\PhpOffice\PhpSpreadsheet\IOFactory::class)) {
-            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file->getRealPath());
-
-            return $spreadsheet->getActiveSheet()->toArray(null, true, true, false);
-        }
-
-        $content = preg_replace('/^\xEF\xBB\xBF/', '', file_get_contents($file->getRealPath()));
-        $lines = preg_split('/\r\n|\r|\n/', trim($content));
-        $delimiter = substr_count($lines[0] ?? '', ';') >= substr_count($lines[0] ?? '', ',') ? ';' : ',';
-
-        return array_map(fn ($line) => str_getcsv($line, $delimiter), $lines);
+        return back()->with('success', 'Berhasil memproses ' . count($prepared) . ' data Mitra.');
     }
 
     private function findOrCreateMitraUser(
