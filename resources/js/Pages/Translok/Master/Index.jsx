@@ -21,7 +21,6 @@ const DATA_AWAL = {
 };
 
 const COLUMNS = [
-    { key: 'kode', label: 'Kode', defaultVisible: true },
     { key: 'uraian', label: 'Uraian Translok', defaultVisible: true },
     { key: 'vol_a', label: 'Vol Awal', defaultVisible: true },
     { key: 'satuan', label: 'Satuan', defaultVisible: true },
@@ -455,7 +454,6 @@ export default function Index({
                                     <tr key={item.id} ref={el => { rowRefs.current[item.id] = el; }} className={`transition-colors ${highlightedId === item.id ? 'bg-blue-50/90' : 'hover:bg-slate-50/80'}`}>
                                         <td className="px-3 py-2.5 text-center font-mono text-[11px] font-semibold text-slate-500 whitespace-nowrap">{idx + 1}</td>
                                         {activeCols.map(col => {
-                                            if (col.key === 'kode') return <td key={col.key} className="px-3 py-2.5 text-center font-mono text-[11px] font-bold text-blue-700 whitespace-nowrap">{item.kd_translok || '-'}</td>;
                                             if (col.key === 'uraian') return (
                                                 <td key={col.key} className="min-w-[220px] px-3 py-2.5">
                                                     <p className="font-medium text-slate-800">{item.uraian || '-'}</p>
