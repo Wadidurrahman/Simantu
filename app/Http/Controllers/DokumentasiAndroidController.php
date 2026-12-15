@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\GoogleDriveService;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -17,14 +18,7 @@ class DokumentasiAndroidController extends Controller
         $user = $request->user();
         $tahun = (int) session('tahun_aktif', now()->year);
 
-        $query = DB::table('tb_laporan_kegiatan as l')
-            ->leftJoin('tb_penugasan as p', 'p.id', '=', 'l.penugasan_id')
-            ->leftJoin('tb_translok_alokasi as ta', 'ta.id', '=', 'l.translok_alokasi_id')
-            ->join('tb_kegiatan as k', function ($join) {
-                $join->on('k.id', '=', DB::raw('COALESCE(p.kegiatan_id, ta.kegiatan_id)'));
-            })
-            ->leftJoin('tb_tim as t', 't.id', '=', 'k.tim_id')
-            ->join('users as u', 'u.id', '=', 'l.dilaporkan_oleh')
+        $query = $this->baseLaporanQuery($user)
             ->whereYear('l.tanggal_laporan', $tahun)
             ->select(
                 'l.id',
@@ -41,13 +35,10 @@ class DokumentasiAndroidController extends Controller
                 'k.tanggal_mulai',
                 'k.tanggal_selesai',
                 't.id as tim_id',
-                
                 't.nama_tim',
                 'u.name as nama_pelapor',
                 'u.nip as nip_pelapor'
             );
-
-        $this->terapkanHakAkses($query, $user);
 
         $laporanList = $query->orderByDesc('l.tanggal_laporan')->get();
         $laporanIds = $laporanList->pluck('id')->all();
@@ -56,7 +47,16 @@ class DokumentasiAndroidController extends Controller
             ? collect()
             : DB::table('tb_dokumen_kegiatan')
                 ->whereIn('laporan_kegiatan_id', $laporanIds)
-                ->select('id', 'laporan_kegiatan_id', 'nama_file', 'mime_type', 'ukuran_file', 'latitude', 'longitude', 'created_at')
+                ->select(
+                    'id',
+                    'laporan_kegiatan_id',
+                    'nama_file',
+                    'mime_type',
+                    'ukuran_file',
+                    'latitude',
+                    'longitude',
+                    'created_at'
+                )
                 ->orderBy('id')
                 ->get()
                 ->groupBy('laporan_kegiatan_id');
@@ -88,7 +88,6 @@ class DokumentasiAndroidController extends Controller
                 'tanggal_mulai' => $item->tanggal_mulai,
                 'tanggal_selesai' => $item->tanggal_selesai,
                 'tim_id' => $item->tim_id,
-                'kd_tim' => $item->kd_tim ?? '',
                 'nama_tim' => $item->nama_tim,
                 'nama_pelapor' => $item->nama_pelapor,
                 'nip_pelapor' => $item->nip_pelapor,
@@ -100,8 +99,8 @@ class DokumentasiAndroidController extends Controller
 
         $timOptions = DB::table('tb_tim')
             ->where('tahun', $tahun)
-            ->orderBy('kd_tim')
-            ->get(['id', 'kd_tim', 'nama_tim']);
+            ->orderBy('nama_tim')
+            ->get(['id', 'nama_tim']);
 
         return Inertia::render('Laporan/DokumentasiAndroid', [
             'laporans' => $laporans,
@@ -112,8 +111,6 @@ class DokumentasiAndroidController extends Controller
 
     public function downloadFile(Request $request, $id)
     {
-        $user = $request->user();
-
         $query = DB::table('tb_dokumen_kegiatan as d')
             ->join('tb_laporan_kegiatan as l', 'l.id', '=', 'd.laporan_kegiatan_id')
             ->leftJoin('tb_penugasan as p', 'p.id', '=', 'l.penugasan_id')
@@ -124,16 +121,14 @@ class DokumentasiAndroidController extends Controller
             ->where('d.id', $id)
             ->select('d.id', 'd.nama_file', 'd.path_file', 'd.mime_type');
 
-        $this->terapkanHakAkses($query, $user);
+        $this->terapkanHakAkses($query, $request->user());
         $dokumen = $query->first();
 
-        abort_if(!$dokumen, 404, 'Dokumen tidak ditemukan.');
+        abort_if(! $dokumen, 404, 'Dokumen tidak ditemukan.');
 
         try {
-            $drive = app(GoogleDriveService::class);
-            $stream = $drive->download($dokumen->path_file);
-
-            $namaFile = str_replace(["\r", "\n", '"'], '', $dokumen->nama_file ?: 'dokumen_' . $dokumen->id);
+            $stream = app(GoogleDriveService::class)->download($dokumen->path_file);
+            $namaFile = $this->sanitizeFilename($dokumen->nama_file ?: "dokumen_{$dokumen->id}");
             $disposition = $request->boolean('inline') ? 'inline' : 'attachment';
 
             return response()->stream(function () use ($stream) {
@@ -151,16 +146,7 @@ class DokumentasiAndroidController extends Controller
 
     public function exportPdf(Request $request, $laporanId)
     {
-        $user = $request->user();
-
-        $query = DB::table('tb_laporan_kegiatan as l')
-            ->leftJoin('tb_penugasan as p', 'p.id', '=', 'l.penugasan_id')
-            ->leftJoin('tb_translok_alokasi as ta', 'ta.id', '=', 'l.translok_alokasi_id')
-            ->join('tb_kegiatan as k', function ($join) {
-                $join->on('k.id', '=', DB::raw('COALESCE(p.kegiatan_id, ta.kegiatan_id)'));
-            })
-            ->leftJoin('tb_tim as t', 't.id', '=', 'k.tim_id')
-            ->join('users as u', 'u.id', '=', 'l.dilaporkan_oleh')
+        $laporan = $this->baseLaporanQuery($request->user())
             ->where('l.id', $laporanId)
             ->select(
                 'l.*',
@@ -173,11 +159,10 @@ class DokumentasiAndroidController extends Controller
                 't.nama_tim',
                 'u.name as nama_pelapor',
                 'u.nip as nip_pelapor'
-            );
+            )
+            ->first();
 
-        $this->terapkanHakAkses($query, $user);
-        $laporan = $query->first();
-        abort_if(!$laporan, 404, 'Laporan tidak ditemukan.');
+        abort_if(! $laporan, 404, 'Laporan tidak ditemukan.');
 
         $dokumenRaw = DB::table('tb_dokumen_kegiatan')
             ->where('laporan_kegiatan_id', $laporanId)
@@ -188,9 +173,10 @@ class DokumentasiAndroidController extends Controller
         $fotos = [];
 
         foreach ($dokumenRaw as $doc) {
-            if (!str_starts_with(strtolower((string) $doc->mime_type), 'image/')) {
+            if (! str_starts_with(strtolower((string) $doc->mime_type), 'image/')) {
                 continue;
             }
+
             try {
                 $rawBytes = $drive->download($doc->path_file)->getBody()->getContents();
                 $fotos[] = [
@@ -209,7 +195,7 @@ class DokumentasiAndroidController extends Controller
             'fotos' => $fotos,
         ])->setPaper('a4', 'portrait');
 
-        $slug = preg_replace('/[^A-Za-z0-9_-]+/', '_', $laporan->nama_kegiatan ?: 'laporan');
+        $slug = $this->slugify($laporan->nama_kegiatan ?: 'laporan');
         $filename = "Laporan_Kegiatan_{$slug}_{$laporan->id}.pdf";
 
         return $request->boolean('inline')
@@ -219,20 +205,12 @@ class DokumentasiAndroidController extends Controller
 
     public function downloadZip(Request $request, $laporanId)
     {
-        $user = $request->user();
-
-        $query = DB::table('tb_laporan_kegiatan as l')
-            ->leftJoin('tb_penugasan as p', 'p.id', '=', 'l.penugasan_id')
-            ->leftJoin('tb_translok_alokasi as ta', 'ta.id', '=', 'l.translok_alokasi_id')
-            ->join('tb_kegiatan as k', function ($join) {
-                $join->on('k.id', '=', DB::raw('COALESCE(p.kegiatan_id, ta.kegiatan_id)'));
-            })
+        $laporan = $this->baseLaporanQuery($request->user())
             ->where('l.id', $laporanId)
-            ->select('l.id', 'k.nama_kegiatan');
+            ->select('l.id', 'k.nama_kegiatan')
+            ->first();
 
-        $this->terapkanHakAkses($query, $user);
-        $laporan = $query->first();
-        abort_if(!$laporan, 404, 'Laporan tidak ditemukan.');
+        abort_if(! $laporan, 404, 'Laporan tidak ditemukan.');
 
         $dokumens = DB::table('tb_dokumen_kegiatan')
             ->where('laporan_kegiatan_id', $laporanId)
@@ -249,7 +227,11 @@ class DokumentasiAndroidController extends Controller
         foreach ($dokumens as $idx => $doc) {
             try {
                 $content = $drive->download($doc->path_file)->getBody()->getContents();
-                $safeName = sprintf('%02d_%s', $idx + 1, preg_replace('/[^A-Za-z0-9._-]+/', '_', $doc->nama_file ?: "foto_{$doc->id}.jpg"));
+                $safeName = sprintf(
+                    '%02d_%s',
+                    $idx + 1,
+                    preg_replace('/[^A-Za-z0-9._-]+/', '_', $doc->nama_file ?: "foto_{$doc->id}.jpg")
+                );
                 $zip->addFromString($safeName, $content);
             } catch (Throwable $e) {
                 report($e);
@@ -257,11 +239,29 @@ class DokumentasiAndroidController extends Controller
         }
         $zip->close();
 
-        $zipName = 'Dokumentasi_' . preg_replace('/[^A-Za-z0-9_-]+/', '_', $laporan->nama_kegiatan ?: 'kegiatan') . '.zip';
+        $slug = $this->slugify($laporan->nama_kegiatan ?: 'kegiatan');
+        $zipName = "Dokumentasi_{$slug}.zip";
+
         return response()->download($tmpZip, $zipName)->deleteFileAfterSend(true);
     }
 
-    private function terapkanHakAkses($query, $user): void
+    private function baseLaporanQuery($user): Builder
+    {
+        $query = DB::table('tb_laporan_kegiatan as l')
+            ->leftJoin('tb_penugasan as p', 'p.id', '=', 'l.penugasan_id')
+            ->leftJoin('tb_translok_alokasi as ta', 'ta.id', '=', 'l.translok_alokasi_id')
+            ->join('tb_kegiatan as k', function ($join) {
+                $join->on('k.id', '=', DB::raw('COALESCE(p.kegiatan_id, ta.kegiatan_id)'));
+            })
+            ->leftJoin('tb_tim as t', 't.id', '=', 'k.tim_id')
+            ->join('users as u', 'u.id', '=', 'l.dilaporkan_oleh');
+
+        $this->terapkanHakAkses($query, $user);
+
+        return $query;
+    }
+
+    private function terapkanHakAkses(Builder $query, $user): void
     {
         if (in_array($user->role, ['super_admin', 'admin', 'pimpinan', 'operator'], true)) {
             return;
@@ -278,6 +278,7 @@ class DokumentasiAndroidController extends Controller
                             ->where('tim_akses.ketua_id', $user->id);
                     });
             });
+
             return;
         }
 
@@ -285,5 +286,15 @@ class DokumentasiAndroidController extends Controller
             $q->where('p.ditugaskan_kepada', $user->id)
                 ->orWhere('ta.pegawai_id', $user->id);
         });
+    }
+
+    private function sanitizeFilename(string $filename): string
+    {
+        return str_replace(["\r", "\n", '"'], '', $filename);
+    }
+
+    private function slugify(string $text): string
+    {
+        return preg_replace('/[^A-Za-z0-9_-]+/', '_', $text);
     }
 }
