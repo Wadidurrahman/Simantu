@@ -99,9 +99,8 @@ class DokumentasiAndroidController extends Controller
 
         $timOptions = DB::table('tb_tim')
             ->where('tahun', (string) $tahun)
-            ->orderBy('kd_tim')
             ->orderBy('nama_tim')
-            ->get(['id', 'kd_tim', 'nama_tim']);
+            ->get(['id', 'nama_tim']);
 
         return Inertia::render('Laporan/DokumentasiAndroid', [
             'laporans' => $laporans,
