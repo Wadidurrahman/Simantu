@@ -63,19 +63,12 @@ const ROLE_LABELS = {
     pegawai: 'Pegawai',
 };
 
-const ROLE_FILTER_OPTIONS = [
-    { value: 'semua', label: 'Semua Hak Akses' },
-    { value: 'ketua_tim', label: 'Ketua Tim' },
-    { value: 'pegawai', label: 'Pegawai' },
-    { value: 'operator', label: 'Operator' },
-    { value: 'pimpinan', label: 'Pimpinan' },
-    { value: 'super_admin', label: 'Super Admin' },
-];
-
-const STATUS_FILTER_OPTIONS = [
-    { value: 'semua', label: 'Semua Status' },
+const FILTER_OPTIONS = [
+    { value: 'semua', label: 'Semua Filter' },
     { value: 'aktif', label: 'Aktif' },
     { value: 'nonaktif', label: 'Nonaktif' },
+    { value: 'ketua_tim', label: 'Ketua Tim' },
+    { value: 'pegawai', label: 'Pegawai' },
 ];
 
 const GENDER_OPTIONS = [
@@ -208,8 +201,7 @@ export default function Index({
     permissions = {},
 }) {
     const [pencarian, setPencarian] = useState('');
-    const [filterRole, setFilterRole] = useState('semua');
-    const [filterStatus, setFilterStatus] = useState('semua');
+    const [filterPegawai, setFilterPegawai] = useState('semua');
     const [jumpNo, setJumpNo] = useState('');
     const [highlightedId, setHighlightedId] = useState(null);
     const [colOpen, setColOpen] = useState(false);
@@ -322,18 +314,16 @@ export default function Index({
                 String(value ?? '').toLowerCase().includes(kataKunci)
             );
 
-            const cocokRole =
-                filterRole === 'semua' ||
-                String(item.role) === String(filterRole);
+            const cocokFilter =
+                filterPegawai === 'semua' ||
+                (filterPegawai === 'aktif' && Boolean(item.is_active)) ||
+                (filterPegawai === 'nonaktif' && !item.is_active) ||
+                (filterPegawai === 'ketua_tim' && String(item.role) === 'ketua_tim') ||
+                (filterPegawai === 'pegawai' && String(item.role) === 'pegawai');
 
-            const cocokStatus =
-                filterStatus === 'semua' ||
-                (filterStatus === 'aktif' && item.is_active) ||
-                (filterStatus === 'nonaktif' && !item.is_active);
-
-            return cocokPencarian && cocokRole && cocokStatus;
+            return cocokPencarian && cocokFilter;
         });
-    }, [pegawai, pencarian, filterRole, filterStatus]);
+    }, [pegawai, pencarian, filterPegawai]);
 
     const activeColumns = useMemo(
         () => ALL_COLUMNS.filter(c => visibleCols[c.key]),
@@ -952,19 +942,10 @@ export default function Index({
 
                             <div className="sm:w-44">
                                 <CustomSelect
-                                    value={filterRole}
-                                    onChange={setFilterRole}
-                                    options={ROLE_FILTER_OPTIONS}
-                                    placeholder="Semua Hak Akses"
-                                />
-                            </div>
-
-                            <div className="sm:w-36">
-                                <CustomSelect
-                                    value={filterStatus}
-                                    onChange={setFilterStatus}
-                                    options={STATUS_FILTER_OPTIONS}
-                                    placeholder="Semua Status"
+                                    value={filterPegawai}
+                                    onChange={setFilterPegawai}
+                                    options={FILTER_OPTIONS}
+                                    placeholder="Semua Filter"
                                 />
                             </div>
                         </div>
@@ -1024,8 +1005,7 @@ export default function Index({
                                 type="button"
                                 onClick={() => {
                                     setPencarian('');
-                                    setFilterRole('semua');
-                                    setFilterStatus('semua');
+                                    setFilterPegawai('semua');
                                     setJumpNo('');
                                 }}
                                 className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -1066,7 +1046,7 @@ export default function Index({
                                                 Tidak ada pegawai ditemukan
                                             </p>
                                             <p className="mt-0.5 text-[11px] text-slate-400">
-                                                Periksa pencarian atau filter hak akses dan status.
+                                                Periksa pencarian atau filter yang dipilih.
                                             </p>
                                         </td>
                                     </tr>
