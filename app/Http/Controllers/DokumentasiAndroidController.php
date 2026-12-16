@@ -28,14 +28,14 @@ class DokumentasiAndroidController extends Controller
                 'l.catatan',
                 'l.dilaporkan_oleh',
                 'l.tanggal_laporan',
-                'k.id as kegiatan_id',
-                'k.nama_kegiatan',
-                'k.uraian_kegiatan',
-                'k.lokasi',
-                'k.tanggal_mulai',
-                'k.tanggal_selesai',
-                't.id as tim_id',
-                't.nama_tim',
+                DB::raw('COALESCE(k.id, kt.id) as kegiatan_id'),
+                DB::raw('COALESCE(k.nama_kegiatan, kt.ur_giat, tm.uraian, "Kegiatan Translok") as nama_kegiatan'),
+                DB::raw('COALESCE(k.uraian_kegiatan, tm.uraian) as uraian_kegiatan'),
+                'k.lokasi as lokasi',
+                DB::raw('COALESCE(k.tanggal_mulai, ta.tanggal_mulai, kt.tanggal_mulai) as tanggal_mulai'),
+                DB::raw('COALESCE(k.tanggal_selesai, ta.tanggal_selesai, kt.tanggal_selesai) as tanggal_selesai'),
+                DB::raw('COALESCE(t.id, tt.id) as tim_id'),
+                DB::raw('COALESCE(t.nama_tim, tt.nama_tim) as nama_tim'),
                 'u.name as nama_pelapor',
                 'u.nip as nip_pelapor'
             );
@@ -98,9 +98,10 @@ class DokumentasiAndroidController extends Controller
         })->values();
 
         $timOptions = DB::table('tb_tim')
-            ->where('tahun', $tahun)
+            ->where('tahun', (string) $tahun)
+            ->orderBy('kd_tim')
             ->orderBy('nama_tim')
-            ->get(['id', 'nama_tim']);
+            ->get(['id', 'kd_tim', 'nama_tim']);
 
         return Inertia::render('Laporan/DokumentasiAndroid', [
             'laporans' => $laporans,
@@ -114,10 +115,10 @@ class DokumentasiAndroidController extends Controller
         $query = DB::table('tb_dokumen_kegiatan as d')
             ->join('tb_laporan_kegiatan as l', 'l.id', '=', 'd.laporan_kegiatan_id')
             ->leftJoin('tb_penugasan as p', 'p.id', '=', 'l.penugasan_id')
+            ->leftJoin('tb_kegiatan as k', 'k.id', '=', 'p.kegiatan_id')
             ->leftJoin('tb_translok_alokasi as ta', 'ta.id', '=', 'l.translok_alokasi_id')
-            ->join('tb_kegiatan as k', function ($join) {
-                $join->on('k.id', '=', DB::raw('COALESCE(p.kegiatan_id, ta.kegiatan_id)'));
-            })
+            ->leftJoin('tb_translok_master as tm', 'tm.id', '=', 'ta.translok_master_id')
+            ->leftJoin('tb_kegiatan_translok as kt', 'kt.id', '=', DB::raw('COALESCE(ta.kegiatan_id, tm.kegiatan_id)'))
             ->where('d.id', $id)
             ->select('d.id', 'd.nama_file', 'd.path_file', 'd.mime_type');
 
@@ -151,12 +152,12 @@ class DokumentasiAndroidController extends Controller
             ->select(
                 'l.*',
                 DB::raw('CASE WHEN l.translok_alokasi_id IS NOT NULL THEN 1 ELSE 0 END as is_translok'),
-                'k.nama_kegiatan',
-                'k.uraian_kegiatan',
-                'k.lokasi',
-                'k.tanggal_mulai',
-                'k.tanggal_selesai',
-                't.nama_tim',
+                DB::raw('COALESCE(k.nama_kegiatan, kt.ur_giat, tm.uraian, "Kegiatan Translok") as nama_kegiatan'),
+                DB::raw('COALESCE(k.uraian_kegiatan, tm.uraian) as uraian_kegiatan'),
+                'k.lokasi as lokasi',
+                DB::raw('COALESCE(k.tanggal_mulai, ta.tanggal_mulai, kt.tanggal_mulai) as tanggal_mulai'),
+                DB::raw('COALESCE(k.tanggal_selesai, ta.tanggal_selesai, kt.tanggal_selesai) as tanggal_selesai'),
+                DB::raw('COALESCE(t.nama_tim, tt.nama_tim) as nama_tim'),
                 'u.name as nama_pelapor',
                 'u.nip as nip_pelapor'
             )
@@ -207,7 +208,10 @@ class DokumentasiAndroidController extends Controller
     {
         $laporan = $this->baseLaporanQuery($request->user())
             ->where('l.id', $laporanId)
-            ->select('l.id', 'k.nama_kegiatan')
+            ->select(
+                'l.id',
+                DB::raw('COALESCE(k.nama_kegiatan, kt.ur_giat, tm.uraian, "Kegiatan_Translok") as nama_kegiatan')
+            )
             ->first();
 
         abort_if(! $laporan, 404, 'Laporan tidak ditemukan.');
@@ -249,11 +253,12 @@ class DokumentasiAndroidController extends Controller
     {
         $query = DB::table('tb_laporan_kegiatan as l')
             ->leftJoin('tb_penugasan as p', 'p.id', '=', 'l.penugasan_id')
-            ->leftJoin('tb_translok_alokasi as ta', 'ta.id', '=', 'l.translok_alokasi_id')
-            ->join('tb_kegiatan as k', function ($join) {
-                $join->on('k.id', '=', DB::raw('COALESCE(p.kegiatan_id, ta.kegiatan_id)'));
-            })
+            ->leftJoin('tb_kegiatan as k', 'k.id', '=', 'p.kegiatan_id')
             ->leftJoin('tb_tim as t', 't.id', '=', 'k.tim_id')
+            ->leftJoin('tb_translok_alokasi as ta', 'ta.id', '=', 'l.translok_alokasi_id')
+            ->leftJoin('tb_translok_master as tm', 'tm.id', '=', 'ta.translok_master_id')
+            ->leftJoin('tb_kegiatan_translok as kt', 'kt.id', '=', DB::raw('COALESCE(ta.kegiatan_id, tm.kegiatan_id)'))
+            ->leftJoin('tb_tim as tt', 'tt.id', '=', DB::raw('COALESCE(tm.tim_id, kt.tim_id)'))
             ->join('users as u', 'u.id', '=', 'l.dilaporkan_oleh');
 
         $this->terapkanHakAkses($query, $user);
@@ -274,7 +279,7 @@ class DokumentasiAndroidController extends Controller
                     ->orWhereExists(function ($sub) use ($user) {
                         $sub->select(DB::raw(1))
                             ->from('tb_tim as tim_akses')
-                            ->whereColumn('tim_akses.id', 'k.tim_id')
+                            ->whereColumn('tim_akses.id', DB::raw('COALESCE(k.tim_id, tm.tim_id, kt.tim_id)'))
                             ->where('tim_akses.ketua_id', $user->id);
                     });
             });
