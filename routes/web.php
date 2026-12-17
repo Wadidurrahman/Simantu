@@ -9,6 +9,7 @@ use App\Http\Controllers\MasterMitraController;
 use App\Http\Controllers\MitraKemitraanController;
 use App\Http\Controllers\MitraPortalController;
 use App\Http\Controllers\PegawaiController;
+use App\Http\Controllers\PengaturanTahunController;
 use App\Http\Controllers\PenilaianKinerjaController;
 use App\Http\Controllers\PortalAplikasiController;
 use App\Http\Controllers\PortalController;
@@ -20,9 +21,11 @@ use App\Http\Controllers\TimController;
 use App\Http\Controllers\TranslokAlokasiController;
 use App\Http\Controllers\TranslokDetailController;
 use App\Http\Controllers\TranslokMasterController;
-use App\Http\Controllers\PengaturanTahunController;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 
 Route::get('/', function (Request $request) {
     $host = strtolower($request->getHost());
@@ -172,6 +175,74 @@ Route::middleware('auth')->group(function () {
             Route::post('/', [PengaturanTahunController::class, 'store'])->name('store');
             Route::put('/{tahun}', [PengaturanTahunController::class, 'update'])->name('update');
         });
+
+        Route::get('/pengaturan/penilaian-aplikasi', function (Request $request) {
+            abort_unless($request->user()->effectiveRole() === 'super_admin', 403);
+
+            $items = DB::table('tb_penilaian_aplikasi as p')
+                ->join('users as u', 'u.id', '=', 'p.user_id')
+                ->select(
+                    'p.id',
+                    'u.name as nama_pegawai',
+                    'u.username',
+                    'u.role',
+                    'p.rating',
+                    'p.sesuai_kebutuhan',
+                    'p.kritik_saran',
+                    'p.halaman_terakhir',
+                    'p.created_at'
+                )
+                ->orderByDesc('p.created_at')
+                ->get();
+
+            $total = $items->count();
+            $rataRating = $total > 0 ? round($items->avg('rating'), 2) : 0;
+            $sesuaiCount = $items->where('sesuai_kebutuhan', 'ya')->count();
+            $persenSesuai = $total > 0 ? round(($sesuaiCount / $total) * 100) : 0;
+
+            return Inertia::render('Pengaturan/PenilaianAplikasi', [
+                'penilaian' => $items->values()->all(),
+                'ringkasan' => [
+                    'total' => $total,
+                    'rata_rating' => $rataRating,
+                    'sesuai_ya' => $sesuaiCount,
+                    'persen_sesuai' => $persenSesuai,
+                ],
+            ]);
+        })->name('pengaturan.penilaian-aplikasi.index');
+
+        Route::post('/penilaian-aplikasi', function (Request $request) {
+            $validated = $request->validate([
+                'rating' => ['required', 'integer', 'min:1', 'max:5'],
+                'sesuai_kebutuhan' => ['required', 'in:ya,sebagian,tidak'],
+                'kritik_saran' => ['required', 'string', 'min:5', 'max:2000'],
+                'halaman_terakhir' => ['nullable', 'string', 'max:255'],
+                'logout_setelah' => ['nullable', 'boolean'],
+            ]);
+
+            DB::table('tb_penilaian_aplikasi')->insert([
+                'user_id' => $request->user()->id,
+                'rating' => $validated['rating'],
+                'sesuai_kebutuhan' => $validated['sesuai_kebutuhan'],
+                'kritik_saran' => $validated['kritik_saran'],
+                'halaman_terakhir' => $validated['halaman_terakhir'] ?? null,
+                'created_at' => now('Asia/Jakarta'),
+                'updated_at' => now('Asia/Jakarta'),
+            ]);
+
+            if (!empty($validated['logout_setelah'])) {
+                Auth::guard('web')->logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return redirect()->route('login')->with(
+                    'success',
+                    'Terima kasih atas penilaian dan masukannya!'
+                );
+            }
+
+            return back()->with('success', 'Terima kasih atas penilaian dan masukannya!');
+        })->name('penilaian-aplikasi.store');
 
         Route::post('/switch-role', function (Request $request) {
             $validated = $request->validate([
