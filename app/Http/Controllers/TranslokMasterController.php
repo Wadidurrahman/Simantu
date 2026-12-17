@@ -431,29 +431,34 @@ class TranslokMasterController extends Controller
 
         try {
             DB::transaction(function () use ($prepared, $tahun, $pengguna) {
-                $maksimal = (int) DB::table('tb_translok_master')
-                    ->where('tahun', (string) $tahun)
-                    ->whereRaw("kd_translok REGEXP '^[0-9]+$'")
-                    ->selectRaw('MAX(CAST(kd_translok AS UNSIGNED)) AS maksimal')
-                    ->value('maksimal');
+               $maksimal = (int) DB::table('tb_translok_master')
+    ->where('tahun', (string) $tahun)
+    ->whereRaw("kd_translok REGEXP '^[0-9]+$'")
+    ->selectRaw('MAX(CAST(kd_translok AS UNSIGNED)) AS maksimal')
+    ->value('maksimal');
 
-                foreach ($prepared as $row) {
-                    $maksimal++;
-                    DB::table('tb_translok_master')->insert([
-                        'tahun' => (string) $tahun,
-                        'tim_id' => $row['tim_id'],
-                        'kegiatan_id' => null,
-                        'kd_translok' => str_pad((string) $maksimal, 3, '0', STR_PAD_LEFT),
-                        'uraian' => $row['uraian'],
-                        'vol_a' => $row['vol_a'],
-                        'satuan' => $row['satuan'],
-                        'rate' => $row['rate'],
-                        'status' => $row['status'],
-                        'created_by' => $pengguna->id,
-                        'created_at' => now(),
-                        'updated_at' => now(),
-                    ]);
-                }
+$nextId = (int) DB::table('tb_translok_master')->max('id');
+
+foreach ($prepared as $row) {
+    $maksimal++;
+    $nextId++;
+
+    DB::table('tb_translok_master')->insert([
+        'id' => $nextId,
+        'tahun' => (string) $tahun,
+        'tim_id' => $row['tim_id'],
+        'kegiatan_id' => null,
+        'kd_translok' => str_pad((string) $maksimal, 3, '0', STR_PAD_LEFT),
+        'uraian' => $row['uraian'],
+        'vol_a' => $row['vol_a'],
+        'satuan' => $row['satuan'],
+        'rate' => $row['rate'],
+        'status' => $row['status'],
+        'created_by' => $pengguna->id,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+}
             }, 3);
         } finally {
             DB::selectOne('SELECT RELEASE_LOCK(?) AS dilepas', [$namaKunci]);

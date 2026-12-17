@@ -406,7 +406,7 @@ export default function Index({
                                 <div className="flex items-center gap-2">
                                     <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
                                     <div>
-                                        <h2 className="text-sm font-semibold text-slate-900">Import Master Translok</h2>
+                                        <h2 className="text-sm font-semibold text-slate-900"></h2>
                                         <p className="text-[11px] text-slate-500">Tahun Anggaran {tahun}</p>
                                     </div>
                                 </div>
