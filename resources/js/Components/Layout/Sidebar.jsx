@@ -88,6 +88,7 @@ const navigationItems = [
         children: [
             { name: 'Aplikasi Portal', routeName: 'portal-aplikasi.index', fallbackHref: '/portal-aplikasi', roles: ['admin'] },
             { name: 'Pop-up Promosi', routeName: 'portal-promosi.index', fallbackHref: '/portal-promosi', roles: ['admin'] },
+            { name: 'Penilaian Aplikasi', routeName: 'pengaturan.penilaian-aplikasi', fallbackHref: '/pengaturan/penilaian-aplikasi', roles: ['admin'] },
         ],
     },
 ];
