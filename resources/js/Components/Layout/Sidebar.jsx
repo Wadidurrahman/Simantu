@@ -29,6 +29,7 @@ const navigationItems = [
             { name: 'Master Pegawai', routeName: 'pegawai.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
             { name: 'Master Translok', routeName: 'translok.master.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
             { name: 'Master Honor Kegiatan', routeName: 'kegiatan.index', roles: ['admin', 'pimpinan', 'ketua_tim'] },
+            { name: 'Tahun & Batas SBM', routeName: 'pengaturan.tahun-sbm.index', fallbackHref: '/pengaturan/tahun-sbm', roles: ['admin'] },
         ],
     },
     {
