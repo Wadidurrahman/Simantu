@@ -3,6 +3,7 @@ import { usePage } from '@inertiajs/react';
 import Sidebar from '@/Components/Layout/Sidebar';
 import Topbar from '@/Components/Layout/Topbar';
 import ForcePasswordModal from '@/Components/ForcePasswordModal';
+import FeedbackModal from '@/Components/FeedbackModal';
 
 export default function AuthenticatedLayout({ header, children }) {
     const { auth } = usePage().props;
@@ -54,6 +55,7 @@ export default function AuthenticatedLayout({ header, children }) {
             </div>
 
             {wajibGantiPassword && <ForcePasswordModal show user={user} />}
+            <FeedbackModal />
         </div>
     );
 }

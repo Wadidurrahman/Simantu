@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -28,6 +30,10 @@ class HandleInertiaRequests extends Middleware
                     'must_change_password' => (int) ($user->must_change_password ?? 0),
                     'effective_role' => $effectiveRole,
                     'available_roles' => $user->availableRoles(),
+                    'sudah_nilai_aplikasi' => Schema::hasTable('tb_penilaian_aplikasi')
+                        && DB::table('tb_penilaian_aplikasi')
+                            ->where('user_id', $user->id)
+                            ->exists(),
                 ] : null,
                 'role' => $effectiveRole,
             ],
