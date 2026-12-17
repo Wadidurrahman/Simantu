@@ -61,6 +61,7 @@ class TranslokMasterController extends Controller
         $this->batasiTim($query, $request, 'm.tim_id');
 
         $giat = $query
+            ->orderBy('m.tim_id')
             ->orderBy('m.kd_translok')
             ->get()
             ->map(function ($item) {
@@ -144,7 +145,7 @@ class TranslokMasterController extends Controller
 
         $tahun = $this->tahunAktif($request);
         $data = $this->validasiMasukan($request, $tahun);
-        $namaKunci = 'simantu_translok_master_' . $tahun;
+        $namaKunci = 'simantu_translok_master_' . $tahun . '_' . $data['tim_id'];
 
         $kunci = DB::selectOne('SELECT GET_LOCK(?, 10) AS berhasil', [$namaKunci]);
 
@@ -156,17 +157,18 @@ class TranslokMasterController extends Controller
 
         try {
             DB::transaction(function () use ($request, $tahun, $data) {
-                $maksimal = DB::table('tb_translok_master')
+                $maksimal = (int) DB::table('tb_translok_master')
                     ->where('tahun', (string) $tahun)
+                    ->where('tim_id', $data['tim_id'])
                     ->whereRaw("kd_translok REGEXP '^[0-9]+$'")
                     ->selectRaw('MAX(CAST(kd_translok AS UNSIGNED)) AS maksimal')
                     ->value('maksimal');
 
-                $kodeBaru = str_pad((string) (((int) $maksimal) + 1), 3, '0', STR_PAD_LEFT);
-                $nextId = ((int) DB::table('tb_translok_master')->max('id')) + 1;
+                $kodeBaru = str_pad((string) ($maksimal + 1), 3, '0', STR_PAD_LEFT);
+                $idBaru = (int) ($data['tim_id'] . $kodeBaru);
 
                 DB::table('tb_translok_master')->insert([
-                    'id' => $nextId,
+                    'id' => $idBaru,
                     'tahun' => (string) $tahun,
                     'tim_id' => $data['tim_id'],
                     'kegiatan_id' => $data['kegiatan_id'],
@@ -363,11 +365,20 @@ class TranslokMasterController extends Controller
             ->where('status', 'aktif')
             ->get();
 
+        $existingKeys = DB::table('tb_translok_master')
+            ->where('tahun', (string) $tahun)
+            ->get(['tim_id', 'uraian'])
+            ->map(fn ($r) => $r->tim_id . '|' . $this->normalisasiTeks($r->uraian))
+            ->flip()
+            ->all();
+
+        $seenInFile = [];
         $prepared = [];
         $rowErrors = [];
 
         foreach (array_slice($rows, 1) as $idx => $row) {
             $excelRow = $idx + 2;
+
             if (empty(array_filter($row, fn ($v) => trim((string) $v) !== ''))) {
                 continue;
             }
@@ -376,15 +387,14 @@ class TranslokMasterController extends Controller
             $timKey = mb_strtolower(trim((string) ($item['tim_kerja'] ?? '')));
             $uraian = trim((string) ($item['uraian'] ?? ''));
             $vol = (int) preg_replace('/\D/', '', (string) ($item['vol_awal'] ?? ''));
-            $rate = (float) preg_replace('/[^\d.]/', '', (string) ($item['rate'] ?? ''));
+            $rate = $this->parseAngkaRupiah($item['rate'] ?? null);
 
             if ($timKey === '' || $uraian === '') {
                 $rowErrors[] = "Baris {$excelRow}: kolom tim_kerja dan uraian wajib diisi.";
                 continue;
             }
 
-            $tim = $timList->first(fn ($t) => mb_strtolower(trim($t->nama_tim)) === $timKey)
-                ?? $timList->first(fn ($t) => str_contains(mb_strtolower(trim($t->nama_tim)), $timKey));
+            $tim = $timList->first(fn ($t) => mb_strtolower(trim($t->nama_tim)) === $timKey);
 
             if (! $tim) {
                 $rowErrors[] = "Baris {$excelRow}: Tim Kerja '{$item['tim_kerja']}' tidak ditemukan pada TA {$tahun}.";
@@ -403,6 +413,25 @@ class TranslokMasterController extends Controller
 
             $statusRaw = mb_strtolower(trim((string) ($item['status'] ?? 'aktif')));
             $status = in_array($statusRaw, ['draft', 'aktif', 'ditutup'], true) ? $statusRaw : 'aktif';
+
+            if ($status === 'aktif' && $rate <= 0) {
+                $rowErrors[] = "Baris {$excelRow}: rate harus lebih dari 0 untuk status aktif.";
+                continue;
+            }
+
+            $dupKey = $tim->id . '|' . $this->normalisasiTeks($uraian);
+
+            if (isset($existingKeys[$dupKey])) {
+                $rowErrors[] = "Baris {$excelRow}: Uraian sudah terdaftar untuk '{$tim->nama_tim}' (duplikat database).";
+                continue;
+            }
+
+            if (isset($seenInFile[$dupKey])) {
+                $rowErrors[] = "Baris {$excelRow}: Uraian ganda di dalam file Excel (sama dengan baris {$seenInFile[$dupKey]}).";
+                continue;
+            }
+
+            $seenInFile[$dupKey] = $excelRow;
 
             $prepared[] = [
                 'tim_id' => $tim->id,
@@ -433,34 +462,40 @@ class TranslokMasterController extends Controller
 
         try {
             DB::transaction(function () use ($prepared, $tahun, $pengguna) {
-               $maksimal = (int) DB::table('tb_translok_master')
-    ->where('tahun', (string) $tahun)
-    ->whereRaw("kd_translok REGEXP '^[0-9]+$'")
-    ->selectRaw('MAX(CAST(kd_translok AS UNSIGNED)) AS maksimal')
-    ->value('maksimal');
+                $counterPerTim = [];
 
-$nextId = (int) DB::table('tb_translok_master')->max('id');
+                foreach ($prepared as $row) {
+                    $timId = $row['tim_id'];
 
-foreach ($prepared as $row) {
-    $maksimal++;
-    $nextId++;
+                    if (! isset($counterPerTim[$timId])) {
+                        $counterPerTim[$timId] = (int) DB::table('tb_translok_master')
+                            ->where('tahun', (string) $tahun)
+                            ->where('tim_id', $timId)
+                            ->whereRaw("kd_translok REGEXP '^[0-9]+$'")
+                            ->selectRaw('MAX(CAST(kd_translok AS UNSIGNED)) AS maksimal')
+                            ->value('maksimal');
+                    }
 
-    DB::table('tb_translok_master')->insert([
-        'id' => $nextId,
-        'tahun' => (string) $tahun,
-        'tim_id' => $row['tim_id'],
-        'kegiatan_id' => null,
-        'kd_translok' => str_pad((string) $maksimal, 3, '0', STR_PAD_LEFT),
-        'uraian' => $row['uraian'],
-        'vol_a' => $row['vol_a'],
-        'satuan' => $row['satuan'],
-        'rate' => $row['rate'],
-        'status' => $row['status'],
-        'created_by' => $pengguna->id,
-        'created_at' => now(),
-        'updated_at' => now(),
-    ]);
-}
+                    $counterPerTim[$timId]++;
+                    $kodeBaru = str_pad((string) $counterPerTim[$timId], 3, '0', STR_PAD_LEFT);
+                    $idBaru = (int) ($timId . $kodeBaru);
+
+                    DB::table('tb_translok_master')->insert([
+                        'id' => $idBaru,
+                        'tahun' => (string) $tahun,
+                        'tim_id' => $timId,
+                        'kegiatan_id' => null,
+                        'kd_translok' => $kodeBaru,
+                        'uraian' => $row['uraian'],
+                        'vol_a' => $row['vol_a'],
+                        'satuan' => $row['satuan'],
+                        'rate' => $row['rate'],
+                        'status' => $row['status'],
+                        'created_by' => $pengguna->id,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
             }, 3);
         } finally {
             DB::selectOne('SELECT RELEASE_LOCK(?) AS dilepas', [$namaKunci]);
@@ -651,5 +686,38 @@ foreach ($prepared as $row) {
             'rate' => $data['rate'],
             'status' => $data['status'] ?? ($master->status ?? 'aktif'),
         ];
+    }
+
+    private function normalisasiTeks(string $teks): string
+    {
+        return mb_strtolower(trim(preg_replace('/\s+/', ' ', $teks)));
+    }
+
+    private function parseAngkaRupiah(mixed $value): float
+    {
+        if (is_int($value) || is_float($value)) {
+            return (float) $value;
+        }
+
+        $str = trim((string) $value);
+        $str = preg_replace('/[^\d.,]/', '', $str);
+
+        if ($str === '') {
+            return 0.0;
+        }
+
+        if (str_contains($str, '.') && str_contains($str, ',')) {
+            $str = str_replace('.', '', $str);
+            $str = str_replace(',', '.', $str);
+        } elseif (str_contains($str, ',')) {
+            $parts = explode(',', $str);
+            $str = (count($parts) === 2 && strlen($parts[1]) <= 2)
+                ? str_replace(',', '.', $str)
+                : str_replace(',', '', $str);
+        } elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $str)) {
+            $str = str_replace('.', '', $str);
+        }
+
+        return (float) $str;
     }
 }
