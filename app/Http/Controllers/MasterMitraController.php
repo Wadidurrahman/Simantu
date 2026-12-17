@@ -235,6 +235,13 @@ class MasterMitraController extends Controller
 
     public function importExcel(Request $request)
     {
+        $pengguna = $request->user();
+        abort_unless(
+            $pengguna && $pengguna->status === 'aktif'
+                && in_array($pengguna->role, ['super_admin', 'operator', 'ketua_tim'], true),
+            403
+        );
+
         $request->validate([
             'file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'max:5120'],
         ]);
@@ -245,13 +252,15 @@ class MasterMitraController extends Controller
         }
 
         $header = array_map(fn ($h) => mb_strtolower(trim((string) $h)), $rows[0]);
-        $creatorId = $request->user()?->id;
+        $creatorId = $pengguna->id;
 
+        $seenSobat = [];
         $prepared = [];
         $rowErrors = [];
 
         foreach (array_slice($rows, 1) as $idx => $row) {
             $excelRow = $idx + 2;
+
             if (empty(array_filter($row, fn ($v) => trim((string) $v) !== ''))) {
                 continue;
             }
@@ -263,6 +272,14 @@ class MasterMitraController extends Controller
             if ($nama === '') {
                 $rowErrors[] = "Baris {$excelRow}: kolom nama wajib diisi.";
                 continue;
+            }
+
+            if ($idSobat !== '') {
+                if (isset($seenSobat[$idSobat])) {
+                    $rowErrors[] = "Baris {$excelRow}: id_sobat '{$idSobat}' ganda di dalam file Excel (sama dengan baris {$seenSobat[$idSobat]}).";
+                    continue;
+                }
+                $seenSobat[$idSobat] = $excelRow;
             }
 
             $email = trim((string) ($item['email'] ?? '')) ?: null;

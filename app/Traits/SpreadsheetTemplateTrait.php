@@ -100,4 +100,37 @@ trait SpreadsheetTemplateTrait
 
         return array_map(fn ($line) => str_getcsv($line, $delimiter), $lines);
     }
+
+    protected function normalisasiTeks(string $teks): string
+    {
+        return mb_strtolower(trim(preg_replace('/\s+/', ' ', $teks)));
+    }
+
+    protected function parseAngkaRupiah(mixed $value): float
+    {
+        if (is_int($value) || is_float($value)) {
+            return (float) $value;
+        }
+
+        $str = trim((string) $value);
+        $str = preg_replace('/[^\d.,]/', '', $str);
+
+        if ($str === '') {
+            return 0.0;
+        }
+
+        if (str_contains($str, '.') && str_contains($str, ',')) {
+            $str = str_replace('.', '', $str);
+            $str = str_replace(',', '.', $str);
+        } elseif (str_contains($str, ',')) {
+            $parts = explode(',', $str);
+            $str = (count($parts) === 2 && strlen($parts[1]) <= 2)
+                ? str_replace(',', '.', $str)
+                : str_replace(',', '', $str);
+        } elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $str)) {
+            $str = str_replace('.', '', $str);
+        }
+
+        return (float) $str;
+    }
 }

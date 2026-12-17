@@ -324,11 +324,20 @@ class KegiatanController extends Controller
             ->where('status', 'aktif')
             ->get();
 
+        $existingKeys = DB::table('tb_kegiatan_translok')
+            ->where('tahun', (string) $tahun)
+            ->get(['tim_id', 'ur_giat'])
+            ->map(fn ($r) => $r->tim_id . '|' . $this->normalisasiTeks((string) $r->ur_giat))
+            ->flip()
+            ->all();
+
+        $seenInFile = [];
         $prepared = [];
         $rowErrors = [];
 
         foreach (array_slice($rows, 1) as $idx => $row) {
             $excelRow = $idx + 2;
+
             if (empty(array_filter($row, fn ($v) => trim((string) $v) !== ''))) {
                 continue;
             }
@@ -342,8 +351,7 @@ class KegiatanController extends Controller
                 continue;
             }
 
-            $tim = $timList->first(fn ($t) => mb_strtolower(trim($t->nama_tim)) === $timKey)
-                ?? $timList->first(fn ($t) => str_contains(mb_strtolower(trim($t->nama_tim)), $timKey));
+            $tim = $timList->first(fn ($t) => mb_strtolower(trim($t->nama_tim)) === $timKey);
 
             if (! $tim) {
                 $rowErrors[] = "Baris {$excelRow}: Tim Kerja '{$item['tim_kerja']}' tidak ditemukan pada TA {$tahun}.";
@@ -356,12 +364,32 @@ class KegiatanController extends Controller
             }
 
             $isActive = mb_strtolower(trim((string) ($item['status'] ?? 'aktif'))) !== 'nonaktif';
+            $rateHonor = $this->parseAngkaRupiah($item['rate_honor'] ?? null);
+
+            if ($isActive && $rateHonor <= 0) {
+                $rowErrors[] = "Baris {$excelRow}: rate_honor harus lebih dari 0 untuk status aktif.";
+                continue;
+            }
+
+            $dupKey = $tim->id . '|' . $this->normalisasiTeks($uraian);
+
+            if (isset($existingKeys[$dupKey])) {
+                $rowErrors[] = "Baris {$excelRow}: Kegiatan sudah terdaftar untuk '{$tim->nama_tim}' (duplikat database).";
+                continue;
+            }
+
+            if (isset($seenInFile[$dupKey])) {
+                $rowErrors[] = "Baris {$excelRow}: Kegiatan ganda di dalam file Excel (sama dengan baris {$seenInFile[$dupKey]}).";
+                continue;
+            }
+
+            $seenInFile[$dupKey] = $excelRow;
 
             $prepared[] = [
                 'tim' => $tim,
                 'ur_giat' => $uraian,
                 'satuan' => trim((string) ($item['satuan'] ?? 'O-B')) ?: 'O-B',
-                'hr_satuan' => (float) preg_replace('/[^\d.]/', '', (string) ($item['rate_honor'] ?? 0)),
+                'hr_satuan' => $rateHonor,
                 'tanggal_mulai' => $this->normalizeDate($item['tanggal_mulai'] ?? null),
                 'tanggal_selesai' => $this->normalizeDate($item['tanggal_selesai'] ?? null),
                 'status' => $isActive ? 'berjalan' : 'draft',

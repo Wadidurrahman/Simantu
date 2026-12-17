@@ -20,6 +20,7 @@ use App\Http\Controllers\TimController;
 use App\Http\Controllers\TranslokAlokasiController;
 use App\Http\Controllers\TranslokDetailController;
 use App\Http\Controllers\TranslokMasterController;
+use App\Http\Controllers\PengaturanTahunController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -164,6 +165,12 @@ Route::middleware('auth')->group(function () {
             Route::post('/simpan', [PenilaianKinerjaController::class, 'simpan'])->name('simpan');
             Route::delete('/{id}', [PenilaianKinerjaController::class, 'hapus'])->name('hapus');
             Route::get('/rekap', [PenilaianKinerjaController::class, 'rekap'])->name('rekap');
+        });
+
+        Route::prefix('pengaturan/tahun-sbm')->name('pengaturan.tahun-sbm.')->group(function () {
+            Route::get('/', [PengaturanTahunController::class, 'index'])->name('index');
+            Route::post('/', [PengaturanTahunController::class, 'store'])->name('store');
+            Route::put('/{tahun}', [PengaturanTahunController::class, 'update'])->name('update');
         });
     });
 });
