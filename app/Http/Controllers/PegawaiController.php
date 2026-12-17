@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -29,18 +30,37 @@ class PegawaiController extends Controller
         ['value' => 'super_admin', 'label' => 'Super Admin'],
     ];
 
+    private const ALLOWED_ROLES = [
+        'pegawai',
+        'ketua_tim',
+        'operator',
+        'pimpinan',
+        'super_admin',
+    ];
+
     public function index(Request $request): Response
     {
-        abort_unless(in_array($request->user()->role, [
+        $activeRole = $request->user()->effectiveRole();
+
+        abort_unless(in_array($activeRole, [
             'super_admin',
             'pimpinan',
             'operator',
             'ketua_tim',
         ], true), 403);
 
+        $extraRolesByUser = [];
+        if (Schema::hasTable('user_roles')) {
+            $extraRolesByUser = DB::table('user_roles')
+                ->get(['user_id', 'role'])
+                ->groupBy('user_id')
+                ->map(fn ($rows) => $rows->pluck('role')->values()->all())
+                ->all();
+        }
+
         $pegawai = DB::table('users as pengguna')
             ->leftJoin('jabatan as j', 'j.id', '=', 'pengguna.id_jabatan')
-            ->whereIn('pengguna.role', ['super_admin', 'pimpinan', 'operator', 'ketua_tim', 'pegawai'])
+            ->whereIn('pengguna.role', self::ALLOWED_ROLES)
             ->select(
                 'pengguna.id',
                 'pengguna.name',
@@ -69,6 +89,10 @@ class PegawaiController extends Controller
                 'golongan' => $item->golongan,
                 'jenis_kelamin' => $item->jenis_kelamin,
                 'role' => $item->role,
+                'extra_roles' => array_values(array_filter(
+                    $extraRolesByUser[$item->id] ?? [],
+                    fn ($r) => $r !== $item->role
+                )),
                 'nomor_hp' => $item->no_hp,
                 'no_hp' => $item->no_hp,
                 'email' => $item->email,
@@ -95,16 +119,17 @@ class PegawaiController extends Controller
             'golonganOptions' => self::GOLONGAN_LIST,
             'roleOptions' => self::ROLE_OPTIONS,
             'permissions' => [
-                'canCreate' => in_array($request->user()->role, ['super_admin', 'operator'], true),
-                'canUpdate' => in_array($request->user()->role, ['super_admin', 'operator'], true),
-                'canDelete' => in_array($request->user()->role, ['super_admin', 'operator'], true),
+                'canCreate' => in_array($activeRole, ['super_admin', 'operator'], true),
+                'canUpdate' => in_array($activeRole, ['super_admin', 'operator'], true),
+                'canDelete' => in_array($activeRole, ['super_admin', 'operator'], true),
+                'canManageRoles' => $activeRole === 'super_admin',
             ],
         ]);
     }
 
     public function searchNip(Request $request): JsonResponse
     {
-        abort_unless(in_array($request->user()?->role, [
+        abort_unless(in_array($request->user()?->effectiveRole(), [
             'super_admin',
             'pimpinan',
             'operator',
@@ -145,8 +170,10 @@ class PegawaiController extends Controller
     public function store(PegawaiRequest $request): RedirectResponse
     {
         $data = $request->validated();
+        $isSuperAdmin = $request->user()->effectiveRole() === 'super_admin';
+        $extraRoles = $request->input('extra_roles', []);
 
-        DB::transaction(function () use ($data) {
+        DB::transaction(function () use ($data, $isSuperAdmin, $extraRoles) {
             $username = trim((string) ($data['username'] ?? ''));
 
             if ($username === '') {
@@ -177,6 +204,10 @@ class PegawaiController extends Controller
             $pegawai->status = ($data['is_active'] ?? true) ? 'aktif' : 'nonaktif';
 
             $pegawai->save();
+
+            if ($isSuperAdmin) {
+                $this->syncExtraRoles($pegawai->id, $pegawai->role, $extraRoles);
+            }
         });
 
         return redirect()
@@ -191,8 +222,11 @@ class PegawaiController extends Controller
         $this->pastikanPegawai($pegawai);
 
         $data = $request->validated();
+        $isSuperAdmin = $request->user()->effectiveRole() === 'super_admin';
+        $hasExtraRolesInput = $request->has('extra_roles');
+        $extraRoles = $request->input('extra_roles', []);
 
-        DB::transaction(function () use ($pegawai, $data) {
+        DB::transaction(function () use ($pegawai, $data, $isSuperAdmin, $hasExtraRolesInput, $extraRoles) {
             $username = trim((string) ($data['username'] ?? ''));
 
             if ($username === '') {
@@ -232,6 +266,10 @@ class PegawaiController extends Controller
             }
 
             $pegawai->save();
+
+            if ($isSuperAdmin && $hasExtraRolesInput) {
+                $this->syncExtraRoles($pegawai->id, $pegawai->role, $extraRoles);
+            }
         });
 
         return redirect()
@@ -243,7 +281,7 @@ class PegawaiController extends Controller
         Request $request,
         User $pegawai
     ): RedirectResponse {
-        abort_unless(in_array($request->user()?->role, [
+        abort_unless(in_array($request->user()?->effectiveRole(), [
             'super_admin',
             'operator',
         ], true), 403);
@@ -258,15 +296,38 @@ class PegawaiController extends Controller
             ->with('success', 'Akun pegawai berhasil dinonaktifkan.');
     }
 
+    private function syncExtraRoles(int $userId, string $primaryRole, mixed $extraRoles): void
+    {
+        if (!Schema::hasTable('user_roles')) {
+            return;
+        }
+
+        $roles = is_array($extraRoles) ? $extraRoles : [];
+        $cleanRoles = array_values(array_unique(array_filter(
+            $roles,
+            fn ($r) => is_string($r)
+                && in_array($r, self::ALLOWED_ROLES, true)
+                && $r !== $primaryRole
+        )));
+
+        DB::table('user_roles')->where('user_id', $userId)->delete();
+
+        if (!empty($cleanRoles)) {
+            $now = now('Asia/Jakarta');
+            $rows = array_map(fn ($role) => [
+                'user_id' => $userId,
+                'role' => $role,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ], $cleanRoles);
+
+            DB::table('user_roles')->insert($rows);
+        }
+    }
+
     private function pastikanPegawai(User $pegawai): void
     {
-        abort_unless(in_array($pegawai->role, [
-            'super_admin',
-            'pimpinan',
-            'operator',
-            'ketua_tim',
-            'pegawai',
-        ], true), 404);
+        abort_unless(in_array($pegawai->role, self::ALLOWED_ROLES, true), 404);
     }
 
     private function cariJabatan(string $namaJabatan): int

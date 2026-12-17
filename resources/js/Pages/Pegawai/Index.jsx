@@ -38,6 +38,7 @@ const dataAwal = {
     golongan: '',
     jenis_kelamin: '',
     role: 'pegawai',
+    extra_roles: [],
     nomor_hp: '',
     email: '',
     password: '',
@@ -297,11 +298,16 @@ export default function Index({
     const bolehTambah = Boolean(permissions.canCreate);
     const bolehUbah = Boolean(permissions.canUpdate);
     const bolehNonaktifkan = Boolean(permissions.canDelete);
+    const bolehAturRole = Boolean(permissions.canManageRoles);
 
     const daftarPegawai = useMemo(() => {
         const kataKunci = pencarian.trim().toLowerCase();
 
         return pegawai.filter(item => {
+            const extraRolesText = Array.isArray(item.extra_roles)
+                ? item.extra_roles.map(r => ROLE_LABELS[r] || r).join(' ')
+                : '';
+
             const cocokPencarian = !kataKunci || [
                 item.nama_lengkap,
                 item.nip,
@@ -310,6 +316,7 @@ export default function Index({
                 item.jabatan,
                 item.golongan,
                 ROLE_LABELS[item.role] || item.role,
+                extraRolesText,
             ].some(value =>
                 String(value ?? '').toLowerCase().includes(kataKunci)
             );
@@ -318,8 +325,8 @@ export default function Index({
                 filterPegawai === 'semua' ||
                 (filterPegawai === 'aktif' && Boolean(item.is_active)) ||
                 (filterPegawai === 'nonaktif' && !item.is_active) ||
-                (filterPegawai === 'ketua_tim' && String(item.role) === 'ketua_tim') ||
-                (filterPegawai === 'pegawai' && String(item.role) === 'pegawai');
+                (filterPegawai === 'ketua_tim' && (String(item.role) === 'ketua_tim' || item.extra_roles?.includes('ketua_tim'))) ||
+                (filterPegawai === 'pegawai' && (String(item.role) === 'pegawai' || item.extra_roles?.includes('pegawai')));
 
             return cocokPencarian && cocokFilter;
         });
@@ -339,6 +346,19 @@ export default function Index({
 
     const toggleColumn = key => {
         setVisibleCols(prev => ({ ...prev, [key]: !prev[key] }));
+    };
+
+    const toggleExtraRole = roleValue => {
+        setData(prev => {
+            const current = Array.isArray(prev.extra_roles) ? prev.extra_roles : [];
+            const exists = current.includes(roleValue);
+            return {
+                ...prev,
+                extra_roles: exists
+                    ? current.filter(r => r !== roleValue)
+                    : [...current, roleValue],
+            };
+        });
     };
 
     const jumpToNumber = rawNo => {
@@ -411,6 +431,7 @@ export default function Index({
             golongan: item.golongan ?? '',
             jenis_kelamin: item.jenis_kelamin ?? '',
             role: item.role ?? 'pegawai',
+            extra_roles: Array.isArray(item.extra_roles) ? item.extra_roles : [],
             nomor_hp: item.nomor_hp ?? '',
             email: item.email ?? '',
             password: '',
@@ -514,8 +535,8 @@ export default function Index({
 
                 {formTerbuka && typeof document !== 'undefined' && createPortal(
                     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-xs">
-                        <section className="flex w-full max-w-3xl flex-col rounded-lg border border-slate-200 bg-white shadow-xl">
-                            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
+                        <section className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
+                            <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-2.5">
                                 <div>
                                     <h2 className="text-sm font-semibold text-slate-900">
                                         {pegawaiEdit !== null
@@ -538,7 +559,7 @@ export default function Index({
                                 </button>
                             </div>
 
-                            <form onSubmit={simpanPegawai} className="p-4">
+                            <form onSubmit={simpanPegawai} className="overflow-y-auto p-4">
                                 <div className="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
                                     <div ref={nipWrapperRef} className="relative space-y-1">
                                         <label htmlFor="nip" className="text-[11px] font-semibold text-slate-700">
@@ -683,13 +704,19 @@ export default function Index({
 
                                     <div className="space-y-1">
                                         <label htmlFor="role" className="text-[11px] font-semibold text-slate-700">
-                                            Hak Akses <span className="text-rose-600">*</span>
+                                            Hak Akses Utama <span className="text-rose-600">*</span>
                                         </label>
 
                                         <CustomSelect
                                             id="role"
                                             value={data.role}
-                                            onChange={val => setData('role', val)}
+                                            onChange={val =>
+                                                setData(prev => ({
+                                                    ...prev,
+                                                    role: val,
+                                                    extra_roles: (prev.extra_roles || []).filter(r => r !== val),
+                                                }))
+                                            }
                                             options={roleOptions}
                                             placeholder="Pilih hak akses"
                                             icon={ShieldCheck}
@@ -798,6 +825,53 @@ export default function Index({
 
                                         {pesanError('password')}
                                     </div>
+
+                                    {bolehAturRole && (
+                                        <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
+                                            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3">
+                                                <div className="mb-2 flex items-center justify-between gap-2">
+                                                    <div>
+                                                        <p className="text-[11px] font-semibold text-slate-800">
+                                                            Peran Tambahan (Role Switching)
+                                                        </p>
+                                                        <p className="text-[10px] text-slate-500">
+                                                            Centang peran tambahan yang boleh dipilih user lewat pojok kanan atas
+                                                        </p>
+                                                    </div>
+                                                    <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
+                                                        Khusus Super Admin
+                                                    </span>
+                                                </div>
+
+                                                <div className="flex flex-wrap gap-2">
+                                                    {roleOptions
+                                                        .filter(opt => opt.value !== data.role)
+                                                        .map(opt => {
+                                                            const checked = (data.extra_roles || []).includes(opt.value);
+                                                            return (
+                                                                <label
+                                                                    key={opt.value}
+                                                                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition ${
+                                                                        checked
+                                                                            ? 'border-blue-600 bg-blue-50 text-blue-700'
+                                                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                                                    }`}
+                                                                >
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={checked}
+                                                                        onChange={() => toggleExtraRole(opt.value)}
+                                                                        disabled={processing}
+                                                                        className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                                                    />
+                                                                    <span>{opt.label}</span>
+                                                                </label>
+                                                            );
+                                                        })}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
 
                                     <div className="flex items-end sm:col-span-2 lg:col-span-3">
                                         <label className="flex h-9 w-full cursor-pointer items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-3">
@@ -1124,9 +1198,19 @@ export default function Index({
                                                 if (col.key === 'role') {
                                                     return (
                                                         <td key={col.key} className="px-3 py-2.5 whitespace-nowrap">
-                                                            <span className="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
-                                                                {ROLE_LABELS[item.role] || item.role || '-'}
-                                                            </span>
+                                                            <div className="flex flex-wrap items-center gap-1">
+                                                                <span className="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+                                                                    {ROLE_LABELS[item.role] || item.role || '-'}
+                                                                </span>
+                                                                {Array.isArray(item.extra_roles) && item.extra_roles.map(extraRole => (
+                                                                    <span
+                                                                        key={extraRole}
+                                                                        className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600"
+                                                                    >
+                                                                        +{ROLE_LABELS[extraRole] || extraRole}
+                                                                    </span>
+                                                                ))}
+                                                            </div>
                                                         </td>
                                                     );
                                                 }
