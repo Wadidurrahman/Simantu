@@ -9,7 +9,7 @@ class PegawaiRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return in_array($this->user()?->role, ['super_admin', 'operator'], true);
+        return in_array($this->user()?->effectiveRole(), ['super_admin', 'operator', 'pimpinan'], true);
     }
 
     public function rules(): array
