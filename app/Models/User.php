@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class User extends Authenticatable
 {
@@ -39,46 +41,65 @@ class User extends Authenticatable
         'effective_role',
     ];
 
+    public function availableRoles(): array
+    {
+        $extraRoles = [];
+
+        if (Schema::hasTable('user_roles')) {
+            $extraRoles = DB::table('user_roles')
+                ->where('user_id', $this->id)
+                ->pluck('role')
+                ->all();
+        }
+
+        return array_values(array_unique(array_filter([$this->role, ...$extraRoles])));
+    }
+
+    public function effectiveRole(): string
+    {
+        $active = session('active_role');
+        $allowed = $this->availableRoles();
+
+        if ($active && in_array($active, $allowed, true)) {
+            return $active;
+        }
+
+        return (string) ($this->role ?? 'pegawai');
+    }
+
     public function getEffectiveRoleAttribute(): string
     {
-        return match ($this->role) {
-            'super_admin' => 'admin',
-            'ketua_tim' => 'ketua',
-            'pimpinan' => 'pimpinan',
-            'operator' => 'operator',
-            'mitra' => 'mitra',
-            default => 'pegawai',
-        };
+        return $this->effectiveRole();
     }
 
     public function isAdmin(): bool
     {
-        return $this->role === 'super_admin';
+        return $this->effectiveRole() === 'super_admin';
     }
 
     public function isPimpinan(): bool
     {
-        return $this->role === 'pimpinan';
+        return $this->effectiveRole() === 'pimpinan';
     }
 
     public function isOperator(): bool
     {
-        return $this->role === 'operator';
+        return $this->effectiveRole() === 'operator';
     }
 
     public function isKetua(): bool
     {
-        return $this->role === 'ketua_tim';
+        return $this->effectiveRole() === 'ketua_tim';
     }
 
     public function isPegawai(): bool
     {
-        return $this->role === 'pegawai';
+        return $this->effectiveRole() === 'pegawai';
     }
 
     public function isMitra(): bool
     {
-        return $this->role === 'mitra';
+        return $this->effectiveRole() === 'mitra';
     }
 
     public function isAktif(): bool
