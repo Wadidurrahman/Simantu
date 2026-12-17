@@ -163,8 +163,10 @@ class TranslokMasterController extends Controller
                     ->value('maksimal');
 
                 $kodeBaru = str_pad((string) (((int) $maksimal) + 1), 3, '0', STR_PAD_LEFT);
+                $nextId = ((int) DB::table('tb_translok_master')->max('id')) + 1;
 
                 DB::table('tb_translok_master')->insert([
+                    'id' => $nextId,
                     'tahun' => (string) $tahun,
                     'tim_id' => $data['tim_id'],
                     'kegiatan_id' => $data['kegiatan_id'],
