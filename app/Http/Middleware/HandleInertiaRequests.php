@@ -17,6 +17,7 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
+        $effectiveRole = $user?->effectiveRole();
 
         return [
             ...parent::share($request),
@@ -25,8 +26,10 @@ class HandleInertiaRequests extends Middleware
                 'user' => $user ? [
                     ...$user->toArray(),
                     'must_change_password' => (int) ($user->must_change_password ?? 0),
+                    'effective_role' => $effectiveRole,
+                    'available_roles' => $user->availableRoles(),
                 ] : null,
-                'role' => $user?->role,
+                'role' => $effectiveRole,
             ],
 
             'flash' => [

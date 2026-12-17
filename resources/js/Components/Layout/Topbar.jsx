@@ -22,8 +22,9 @@ export default function Topbar({ user, setIsMobileOpen }) {
     const namaTampil = user?.name || user?.nama || 'Pengguna';
     const identitasTampil = user?.nip_baru || user?.username || '-';
     const wajibGantiPassword = Number(user?.must_change_password) === 1 || user?.must_change_password === true;
-    const roleKey = (user?.role || user?.role_name || user?.level || '').toString().toLowerCase();
+    const roleKey = (user?.effective_role || user?.role || user?.role_name || user?.level || '').toString().toLowerCase();
     const roleTampil = LABEL_ROLE[roleKey] || 'Pengguna Sistem';
+    const availableRoles = Array.isArray(user?.available_roles) ? user.available_roles : [];
 
     useEffect(() => {
         const timer = setInterval(() => setWaktuSekarang(new Date()), 1000);
@@ -79,6 +80,12 @@ export default function Topbar({ user, setIsMobileOpen }) {
             onStart: () => setSedangMuatUlang(true),
             onFinish: () => setSedangMuatUlang(false),
         });
+    };
+
+    const gantiPeran = (role) => {
+        if (role === roleKey) return;
+        setMenuProfilBuka(false);
+        router.post(route('switch-role'), { role });
     };
 
     return (
@@ -183,7 +190,37 @@ export default function Topbar({ user, setIsMobileOpen }) {
                                     <span>Profil Saya</span>
                                 </Link>
 
-                                <div className="my-1 border-t border-slate-100" />
+                                {availableRoles.length > 1 && (
+                                    <div className="my-1 border-y border-slate-100 px-3 py-2">
+                                        <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                            Peran Aktif
+                                        </p>
+                                        <div className="space-y-1">
+                                            {availableRoles.map((role) => {
+                                                const key = String(role).toLowerCase();
+                                                const isActive = key === roleKey;
+                                                return (
+                                                    <button
+                                                        key={key}
+                                                        type="button"
+                                                        disabled={isActive}
+                                                        onClick={() => gantiPeran(key)}
+                                                        className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                                                            isActive
+                                                                ? 'cursor-default bg-blue-50 text-blue-700'
+                                                                : 'text-slate-700 hover:bg-slate-100'
+                                                        }`}
+                                                    >
+                                                        <span>{LABEL_ROLE[key] || key.replaceAll('_', ' ')}</span>
+                                                        {isActive && (
+                                                            <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
+                                                        )}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
 
                                 <Link
                                     href={route('logout')}
