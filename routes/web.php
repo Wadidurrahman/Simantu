@@ -172,6 +172,28 @@ Route::middleware('auth')->group(function () {
             Route::post('/', [PengaturanTahunController::class, 'store'])->name('store');
             Route::put('/{tahun}', [PengaturanTahunController::class, 'update'])->name('update');
         });
+
+        Route::post('/switch-role', function (Request $request) {
+            $validated = $request->validate([
+                'role' => ['required', 'string', 'max:50'],
+            ]);
+
+            $user = $request->user();
+            $allowed = $user->availableRoles();
+
+            abort_unless(
+                in_array($validated['role'], $allowed, true),
+                403,
+                'Anda tidak memiliki izin untuk beralih ke peran ini.'
+            );
+
+            $request->session()->put('active_role', $validated['role']);
+
+            return redirect()->route('dashboard')->with(
+                'success',
+                'Peran aktif berhasil diubah ke ' . str_replace('_', ' ', $validated['role']) . '.'
+            );
+        })->name('switch-role');
     });
 });
 
