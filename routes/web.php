@@ -190,7 +190,9 @@ Route::middleware('auth')->group(function () {
         Route::prefix('pengaturan/tahun-sbm')->name('pengaturan.tahun-sbm.')->group(function () {
             Route::get('/', [PengaturanTahunController::class, 'index'])->name('index');
             Route::post('/', [PengaturanTahunController::class, 'store'])->name('store');
+            Route::post('/bulk-destroy', [PengaturanTahunController::class, 'bulkDestroy'])->name('bulk-destroy');
             Route::put('/{tahun}', [PengaturanTahunController::class, 'update'])->name('update');
+            Route::delete('/{tahun}', [PengaturanTahunController::class, 'destroy'])->name('destroy');
         });
 
         Route::get('/pengaturan/penilaian-aplikasi', function (Request $request) {

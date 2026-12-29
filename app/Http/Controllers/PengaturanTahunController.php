@@ -34,7 +34,7 @@ class PengaturanTahunController extends Controller
 
         return Inertia::render('Pengaturan/TahunSbm', [
             'tahunList' => $tahunList,
-            'tahunAktif' => (int) $request->session()->get('tahun_aktif', now('Asia/Jakarta')->year),
+            'tahunAktif' => $this->getTahunAktif($request),
         ]);
     }
 
@@ -102,6 +102,68 @@ class PengaturanTahunController extends Controller
         DB::table('master_tahun')->where('tahun', $tahun)->update($payload);
 
         return back()->with('success', "Batas SBM tahun {$tahun} berhasil diperbarui.");
+    }
+
+    public function destroy(Request $request, string $tahun): RedirectResponse
+    {
+        $this->authorizeAdmin($request);
+
+        if ((int) $tahun === $this->getTahunAktif($request)) {
+            return back()->withErrors([
+                'delete' => "TA {$tahun} sedang menjadi sesi aktif dan tidak dapat dihapus.",
+            ]);
+        }
+
+        $existing = DB::table('master_tahun')->where('tahun', $tahun)->first();
+        abort_unless($existing, 404);
+
+        try {
+            DB::table('master_tahun')->where('tahun', $tahun)->delete();
+        } catch (\Throwable $e) {
+            return back()->withErrors([
+                'delete' => "TA {$tahun} tidak dapat dihapus karena masih digunakan oleh data lain.",
+            ]);
+        }
+
+        return back()->with('success', "TA {$tahun} berhasil dihapus.");
+    }
+
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $validated = $request->validate([
+            'tahuns' => ['required', 'array', 'min:1'],
+            'tahuns.*' => ['required'],
+        ]);
+
+        $tahunAktif = $this->getTahunAktif($request);
+        $targets = collect($validated['tahuns'])
+            ->map(fn ($tahun) => (string) (int) $tahun)
+            ->reject(fn ($tahun) => (int) $tahun === $tahunAktif)
+            ->unique()
+            ->values();
+
+        if ($targets->isEmpty()) {
+            return back()->withErrors([
+                'delete' => 'Tidak ada tahun yang dapat dihapus (sesi aktif dikunci).',
+            ]);
+        }
+
+        try {
+            $deleted = DB::table('master_tahun')->whereIn('tahun', $targets->all())->delete();
+        } catch (\Throwable $e) {
+            return back()->withErrors([
+                'delete' => 'Sebagian tahun tidak dapat dihapus karena masih digunakan oleh data lain.',
+            ]);
+        }
+
+        return back()->with('success', "{$deleted} tahun anggaran berhasil dihapus.");
+    }
+
+    private function getTahunAktif(Request $request): int
+    {
+        return (int) $request->session()->get('tahun_aktif', now('Asia/Jakarta')->year);
     }
 
     private function authorizeAdmin(Request $request): void
