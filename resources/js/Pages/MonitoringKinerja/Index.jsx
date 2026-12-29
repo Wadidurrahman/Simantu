@@ -114,7 +114,6 @@ export default function Index({ activeTab, records, filters, options }) {
         );
     };
 
-    // Form Create / Edit
     const form = useForm({
         id_iku: '',
         uraian_iku: '',
@@ -137,7 +136,6 @@ export default function Index({ activeTab, records, filters, options }) {
         status: 'draft',
     });
 
-    // Cascading filter di form Create
     const filteredIkus = useMemo(() => {
         if (!form.data.tim_id) return options.ikus || [];
         return (options.ikus || []).filter((i) => String(i.tim_id) === String(form.data.tim_id));
@@ -223,7 +221,6 @@ export default function Index({ activeTab, records, filters, options }) {
         }
     };
 
-    // Delete Double Confirmation
     const openDelete = (row) => {
         setDeleteModal({ open: true, row, step: 1, confirmText: '', processing: false });
     };
@@ -239,7 +236,6 @@ export default function Index({ activeTab, records, filters, options }) {
         });
     };
 
-    // Transfer Form
     const transferForm = useForm({
         entitas: activeTab,
         ids: [],
@@ -282,12 +278,12 @@ export default function Index({ activeTab, records, filters, options }) {
         <AuthenticatedLayout>
             <Head title="Monitoring Kinerja (IKU & IKI)" />
 
-            <div className="space-y-4">
+            <div className="flex flex-col gap-3 min-h-0 lg:h-[calc(100vh-6.75rem)]">
                 {/* Header */}
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="shrink-0 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <h1 className="text-xl font-bold text-slate-900">Monitoring Kinerja</h1>
-                        <p className="text-sm text-slate-600">
+                        <h1 className="text-lg font-bold tracking-tight text-slate-900">Monitoring Kinerja</h1>
+                        <p className="text-xs text-slate-500">
                             Pengelolaan metadata IKU, RK Ketua, Proyek, RK Anggota, dan IKI.
                         </p>
                     </div>
@@ -298,7 +294,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                 type="button"
                                 onClick={openTransfer}
                                 disabled={selectedIds.length === 0}
-                                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+                                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
                             >
                                 <ArrowRightLeft className="h-3.5 w-3.5" />
                                 Transfer {selectedIds.length > 0 ? `(${selectedIds.length})` : ''}
@@ -307,9 +303,9 @@ export default function Index({ activeTab, records, filters, options }) {
                         <button
                             type="button"
                             onClick={openCreate}
-                            className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                            className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-700"
                         >
-                            <Plus className="h-4 w-4" />
+                            <Plus className="h-3.5 w-3.5" />
                             Tambah {tabMeta.label}
                         </button>
                     </div>
@@ -317,20 +313,20 @@ export default function Index({ activeTab, records, filters, options }) {
 
                 {/* Flash / Error Banner */}
                 {flash?.success && (
-                    <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
+                    <div className="shrink-0 rounded-md border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-800">
                         {flash.success}
                     </div>
                 )}
                 {pageErrors?.delete && (
-                    <div className="rounded-md border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
+                    <div className="shrink-0 rounded-md border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-800">
                         {pageErrors.delete}
                     </div>
                 )}
 
                 {/* Panel Utama */}
-                <div className="rounded-lg border border-slate-200 bg-white">
+                <div className="flex flex-1 flex-col min-h-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
                     {/* 5 Tab Hierarki */}
-                    <div className="flex overflow-x-auto border-b border-slate-200 px-2 pt-2">
+                    <div className="shrink-0 flex overflow-x-auto border-b border-slate-200 bg-white px-2 pt-1.5">
                         {TABS.map((t) => {
                             const isActive = t.key === activeTab;
                             return (
@@ -338,7 +334,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                     key={t.key}
                                     type="button"
                                     onClick={() => handleTabChange(t.key)}
-                                    className={`whitespace-nowrap border-b-2 px-4 py-2.5 text-xs font-semibold transition-colors ${
+                                    className={`whitespace-nowrap border-b-2 px-4 py-2 text-xs font-semibold transition-colors ${
                                         isActive
                                             ? 'border-blue-600 text-blue-700'
                                             : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'
@@ -351,7 +347,7 @@ export default function Index({ activeTab, records, filters, options }) {
                     </div>
 
                     {/* Filter Bar */}
-                    <div className="flex flex-col gap-2 border-b border-slate-200 p-3 sm:flex-row sm:items-center">
+                    <div className="shrink-0 flex flex-col gap-2 border-b border-slate-200 bg-slate-50/50 p-2.5 sm:flex-row sm:items-center">
                         <form
                             onSubmit={(e) => {
                                 e.preventDefault();
@@ -359,13 +355,13 @@ export default function Index({ activeTab, records, filters, options }) {
                             }}
                             className="relative flex-1"
                         >
-                            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+                            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
                             <input
                                 type="text"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder={`Cari data ${tabMeta.label}...`}
-                                className="w-full rounded-md border border-slate-300 py-1.5 pl-8 pr-3 text-sm focus:border-blue-500 focus:outline-none"
+                                className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                             />
                         </form>
 
@@ -375,7 +371,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                 setTimId(e.target.value);
                                 applyFilters({ tim_id: e.target.value });
                             }}
-                            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 focus:border-blue-500 focus:outline-none"
+                            className="min-w-[165px] rounded-md border border-slate-300 bg-white py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                         >
                             <option value="">Semua Tim</option>
                             {(options.tims || []).map((tim) => (
@@ -392,7 +388,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                     setStatus(e.target.value);
                                     applyFilters({ status: e.target.value });
                                 }}
-                                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 focus:border-blue-500 focus:outline-none"
+                                className="min-w-[145px] rounded-md border border-slate-300 bg-white py-1.5 pl-3 pr-8 text-xs text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                             >
                                 <option value="">Semua Status</option>
                                 <option value="draft">Draft</option>
@@ -409,7 +405,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                 setStatus('');
                                 applyFilters({ search: '', tim_id: '', status: '' });
                             }}
-                            className="inline-flex items-center justify-center gap-1 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            className="inline-flex shrink-0 items-center justify-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                             title="Reset filter"
                         >
                             <RotateCcw className="h-3.5 w-3.5" />
@@ -417,10 +413,10 @@ export default function Index({ activeTab, records, filters, options }) {
                         </button>
                     </div>
 
-                    {/* Tabel Data */}
-                    <div className="overflow-x-auto">
-                        <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                            <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    {/* Area Scroll Data Tabel */}
+                    <div className="flex-1 min-h-0 overflow-auto max-h-[65vh] lg:max-h-none">
+                        <table className="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                            <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600 shadow-[0_1px_0_0_#e2e8f0]">
                                 <tr>
                                     {tabMeta.transferable && (
                                         <th className="w-10 px-3 py-2.5 text-center">
@@ -432,66 +428,66 @@ export default function Index({ activeTab, records, filters, options }) {
                                             />
                                         </th>
                                     )}
-                                    <th className="w-20 px-3 py-2.5">ID</th>
+                                    <th className="w-16 px-3 py-2.5">ID</th>
 
                                     {activeTab === 'iku' && (
                                         <>
-                                            <th className="px-3 py-2.5">Uraian IKU</th>
+                                            <th className="min-w-[260px] px-3 py-2.5">Uraian IKU</th>
                                             <th className="w-32 px-3 py-2.5">Target</th>
                                             <th className="w-40 px-3 py-2.5">Tim</th>
-                                            <th className="w-40 px-3 py-2.5">Ketua</th>
+                                            <th className="w-44 px-3 py-2.5">Ketua</th>
                                             <th className="w-24 px-3 py-2.5 text-center">RK Ketua</th>
                                         </>
                                     )}
 
                                     {activeTab === 'rk_ketua' && (
                                         <>
-                                            <th className="w-20 px-3 py-2.5">Kode</th>
-                                            <th className="px-3 py-2.5">Uraian RK Ketua</th>
-                                            <th className="w-44 px-3 py-2.5">IKU Induk</th>
-                                            <th className="w-36 px-3 py-2.5">Tim / Ketua</th>
-                                            <th className="w-24 px-3 py-2.5 text-center">Proyek</th>
+                                            <th className="w-16 px-3 py-2.5">Kode</th>
+                                            <th className="min-w-[240px] px-3 py-2.5">Uraian RK Ketua</th>
+                                            <th className="min-w-[200px] px-3 py-2.5">IKU Induk</th>
+                                            <th className="w-40 px-3 py-2.5">Tim / Ketua</th>
+                                            <th className="w-20 px-3 py-2.5 text-center">Proyek</th>
                                         </>
                                     )}
 
                                     {activeTab === 'proyek' && (
                                         <>
-                                            <th className="w-20 px-3 py-2.5">Kode</th>
-                                            <th className="px-3 py-2.5">Uraian Proyek</th>
-                                            <th className="w-48 px-3 py-2.5">RK Ketua Induk</th>
+                                            <th className="w-16 px-3 py-2.5">Kode</th>
+                                            <th className="min-w-[240px] px-3 py-2.5">Uraian Proyek</th>
+                                            <th className="min-w-[200px] px-3 py-2.5">RK Ketua Induk</th>
                                             <th className="w-24 px-3 py-2.5 text-center">Jml Angg.</th>
-                                            <th className="w-24 px-3 py-2.5 text-center">Turunan</th>
+                                            <th className="w-20 px-3 py-2.5 text-center">Turunan</th>
                                         </>
                                     )}
 
                                     {activeTab === 'rk_anggota' && (
                                         <>
-                                            <th className="px-3 py-2.5">RK Anggota</th>
-                                            <th className="w-48 px-3 py-2.5">Proyek</th>
+                                            <th className="min-w-[240px] px-3 py-2.5">RK Anggota</th>
+                                            <th className="min-w-[200px] px-3 py-2.5">Proyek</th>
                                             <th className="w-36 px-3 py-2.5">Tim</th>
                                             <th className="w-40 px-3 py-2.5">Pegawai</th>
-                                            <th className="w-20 px-3 py-2.5 text-center">IKI</th>
+                                            <th className="w-16 px-3 py-2.5 text-center">IKI</th>
                                         </>
                                     )}
 
                                     {activeTab === 'iki' && (
                                         <>
-                                            <th className="px-3 py-2.5">Rencana Kinerja</th>
-                                            <th className="px-3 py-2.5">IKI</th>
-                                            <th className="w-40 px-3 py-2.5">Pegawai</th>
-                                            <th className="w-28 px-3 py-2.5 text-center">Status</th>
+                                            <th className="min-w-[240px] px-3 py-2.5">Rencana Kinerja</th>
+                                            <th className="min-w-[220px] px-3 py-2.5">IKI</th>
+                                            <th className="w-44 px-3 py-2.5">Pegawai</th>
+                                            <th className="w-24 px-3 py-2.5 text-center">Status</th>
                                         </>
                                     )}
 
-                                    <th className="w-28 px-3 py-2.5 text-right">Aksi</th>
+                                    <th className="w-24 px-3 py-2.5 text-right">Aksi</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-200">
+                            <tbody className="divide-y divide-slate-200 bg-white">
                                 {rows.length === 0 ? (
                                     <tr>
                                         <td
                                             colSpan={8}
-                                            className="px-4 py-8 text-center text-sm text-slate-500"
+                                            className="px-4 py-12 text-center text-xs text-slate-500"
                                         >
                                             Belum ada data untuk ditampilkan.
                                         </td>
@@ -502,30 +498,30 @@ export default function Index({ activeTab, records, filters, options }) {
                                         const isChecked = selectedIds.includes(rowId);
 
                                         return (
-                                            <tr key={rowId} className="hover:bg-slate-50/70">
+                                            <tr key={rowId} className={`transition-colors hover:bg-slate-50 ${isChecked ? 'bg-blue-50/40' : ''}`}>
                                                 {tabMeta.transferable && (
-                                                    <td className="px-3 py-2.5 text-center">
+                                                    <td className="px-3 py-2.5 text-center align-top">
                                                         <input
                                                             type="checkbox"
                                                             checked={isChecked}
                                                             onChange={() => toggleOne(rowId)}
-                                                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                                            className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                                                         />
                                                     </td>
                                                 )}
-                                                <td className="px-3 py-2.5 font-mono text-xs text-slate-700">
+                                                <td className="px-3 py-2.5 align-top font-mono text-xs text-slate-600">
                                                     {rowId}
                                                 </td>
 
                                                 {activeTab === 'iku' && (
                                                     <>
-                                                        <td className="px-3 py-2.5 text-slate-900">{row.uraian_iku}</td>
-                                                        <td className="px-3 py-2.5 text-slate-700">
+                                                        <td className="px-3 py-2.5 align-top leading-snug text-slate-900">{row.uraian_iku}</td>
+                                                        <td className="px-3 py-2.5 align-top whitespace-nowrap text-slate-700">
                                                             {row.target} {row.satuan}
                                                         </td>
-                                                        <td className="px-3 py-2.5 text-slate-700">{row.tim?.nama_tim || '-'}</td>
-                                                        <td className="px-3 py-2.5 text-slate-700">{row.ketua?.name || '-'}</td>
-                                                        <td className="px-3 py-2.5 text-center text-xs text-slate-600">
+                                                        <td className="px-3 py-2.5 align-top text-slate-700">{row.tim?.nama_tim || '-'}</td>
+                                                        <td className="px-3 py-2.5 align-top text-slate-700">{row.ketua?.name || '-'}</td>
+                                                        <td className="px-3 py-2.5 align-top text-center text-xs font-medium text-slate-600">
                                                             {row.rk_ketuas_count || 0}
                                                         </td>
                                                     </>
@@ -533,18 +529,18 @@ export default function Index({ activeTab, records, filters, options }) {
 
                                                 {activeTab === 'rk_ketua' && (
                                                     <>
-                                                        <td className="px-3 py-2.5 font-mono text-xs text-slate-700">
+                                                        <td className="px-3 py-2.5 align-top font-mono text-xs text-slate-600">
                                                             {row.kd_rk_ketua}
                                                         </td>
-                                                        <td className="px-3 py-2.5 text-slate-900">{row.rk_ketua}</td>
-                                                        <td className="px-3 py-2.5 text-xs text-slate-600">
-                                                            #{row.id_iku} {row.iku?.uraian_iku || ''}
+                                                        <td className="px-3 py-2.5 align-top leading-snug text-slate-900">{row.rk_ketua}</td>
+                                                        <td className="px-3 py-2.5 align-top text-xs leading-snug text-slate-600">
+                                                            <span className="font-mono text-slate-500">#{row.id_iku}</span> {row.iku?.uraian_iku || ''}
                                                         </td>
-                                                        <td className="px-3 py-2.5 text-xs text-slate-700">
-                                                            <div>{row.tim?.nama_tim || '-'}</div>
+                                                        <td className="px-3 py-2.5 align-top text-xs text-slate-700">
+                                                            <div className="font-medium">{row.tim?.nama_tim || '-'}</div>
                                                             <div className="text-slate-500">{row.ketua?.name || '-'}</div>
                                                         </td>
-                                                        <td className="px-3 py-2.5 text-center text-xs text-slate-600">
+                                                        <td className="px-3 py-2.5 align-top text-center text-xs font-medium text-slate-600">
                                                             {row.proyeks_count || 0}
                                                         </td>
                                                     </>
@@ -552,17 +548,17 @@ export default function Index({ activeTab, records, filters, options }) {
 
                                                 {activeTab === 'proyek' && (
                                                     <>
-                                                        <td className="px-3 py-2.5 font-mono text-xs text-slate-700">
+                                                        <td className="px-3 py-2.5 align-top font-mono text-xs text-slate-600">
                                                             {row.kd_proyek}
                                                         </td>
-                                                        <td className="px-3 py-2.5 text-slate-900">{row.uraian_proyek}</td>
-                                                        <td className="px-3 py-2.5 text-xs text-slate-600">
-                                                            #{row.id_rk_ketua} {row.rk_ketua?.rk_ketua || ''}
+                                                        <td className="px-3 py-2.5 align-top leading-snug text-slate-900">{row.uraian_proyek}</td>
+                                                        <td className="px-3 py-2.5 align-top text-xs leading-snug text-slate-600">
+                                                            <span className="font-mono text-slate-500">#{row.id_rk_ketua}</span> {row.rk_ketua?.rk_ketua || ''}
                                                         </td>
-                                                        <td className="px-3 py-2.5 text-center text-slate-700">
+                                                        <td className="px-3 py-2.5 align-top text-center text-slate-700">
                                                             {row.jumlah_anggota}
                                                         </td>
-                                                        <td className="px-3 py-2.5 text-center text-xs text-slate-600">
+                                                        <td className="px-3 py-2.5 align-top text-center text-xs font-medium text-slate-600">
                                                             {getChildCount('proyek', row)}
                                                         </td>
                                                     </>
@@ -570,13 +566,13 @@ export default function Index({ activeTab, records, filters, options }) {
 
                                                 {activeTab === 'rk_anggota' && (
                                                     <>
-                                                        <td className="px-3 py-2.5 text-slate-900">{row.rk_anggota}</td>
-                                                        <td className="px-3 py-2.5 text-xs text-slate-600">
-                                                            #{row.id_proyek} {row.proyek?.uraian_proyek || ''}
+                                                        <td className="px-3 py-2.5 align-top leading-snug text-slate-900">{row.rk_anggota}</td>
+                                                        <td className="px-3 py-2.5 align-top text-xs leading-snug text-slate-600">
+                                                            <span className="font-mono text-slate-500">#{row.id_proyek}</span> {row.proyek?.uraian_proyek || ''}
                                                         </td>
-                                                        <td className="px-3 py-2.5 text-slate-700">{row.tim?.nama_tim || '-'}</td>
-                                                        <td className="px-3 py-2.5 text-slate-700">{row.user?.name || '-'}</td>
-                                                        <td className="px-3 py-2.5 text-center text-xs text-slate-600">
+                                                        <td className="px-3 py-2.5 align-top text-slate-700">{row.tim?.nama_tim || '-'}</td>
+                                                        <td className="px-3 py-2.5 align-top text-slate-700">{row.user?.name || '-'}</td>
+                                                        <td className="px-3 py-2.5 align-top text-center text-xs font-medium text-slate-600">
                                                             {row.ikis_count || 0}
                                                         </td>
                                                     </>
@@ -584,12 +580,12 @@ export default function Index({ activeTab, records, filters, options }) {
 
                                                 {activeTab === 'iki' && (
                                                     <>
-                                                        <td className="px-3 py-2.5 text-slate-900">{row.rencana_kinerja}</td>
-                                                        <td className="px-3 py-2.5 text-slate-700">{row.iki}</td>
-                                                        <td className="px-3 py-2.5 text-slate-700">{row.user?.name || '-'}</td>
-                                                        <td className="px-3 py-2.5 text-center">
+                                                        <td className="px-3 py-2.5 align-top leading-snug text-slate-900">{row.rencana_kinerja}</td>
+                                                        <td className="px-3 py-2.5 align-top leading-snug text-slate-700">{row.iki}</td>
+                                                        <td className="px-3 py-2.5 align-top text-slate-700">{row.user?.name || '-'}</td>
+                                                        <td className="px-3 py-2.5 align-top text-center">
                                                             <span
-                                                                className={`inline-block rounded border px-2 py-0.5 text-[11px] font-semibold uppercase ${
+                                                                className={`inline-block rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
                                                                     STATUS_BADGE[row.status] || STATUS_BADGE.draft
                                                                 }`}
                                                             >
@@ -599,12 +595,12 @@ export default function Index({ activeTab, records, filters, options }) {
                                                     </>
                                                 )}
 
-                                                <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                                                <td className="px-3 py-2.5 align-top text-right whitespace-nowrap">
                                                     <div className="inline-flex items-center gap-1">
                                                         <button
                                                             type="button"
                                                             onClick={() => openEdit(row)}
-                                                            className="rounded border border-slate-300 p-1.5 text-slate-600 hover:bg-slate-100 hover:text-blue-700"
+                                                            className="rounded border border-slate-300 bg-white p-1.5 text-slate-600 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
                                                             title="Edit isi data"
                                                         >
                                                             <Pencil className="h-3.5 w-3.5" />
@@ -612,7 +608,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                         <button
                                                             type="button"
                                                             onClick={() => openDelete(row)}
-                                                            className="rounded border border-slate-300 p-1.5 text-slate-600 hover:bg-red-50 hover:text-red-700"
+                                                            className="rounded border border-slate-300 bg-white p-1.5 text-slate-600 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700"
                                                             title="Hapus data"
                                                         >
                                                             <Trash2 className="h-3.5 w-3.5" />
@@ -627,10 +623,12 @@ export default function Index({ activeTab, records, filters, options }) {
                         </table>
                     </div>
 
-                    {/* Footer & Pagination */}
-                    <div className="flex flex-col items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 text-xs text-slate-600 sm:flex-row">
+                    {/* Footer & Pagination (Fixed di Bawah Panel) */}
+                    <div className="shrink-0 flex flex-col items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/60 px-4 py-2.5 text-xs text-slate-600 sm:flex-row">
                         <span>
-                            Menampilkan {records?.from || 0} sampai {records?.to || 0} dari {records?.total || 0} data
+                            Menampilkan <strong className="text-slate-800">{records?.from || 0}</strong> sampai{' '}
+                            <strong className="text-slate-800">{records?.to || 0}</strong> dari{' '}
+                            <strong className="text-slate-800">{records?.total || 0}</strong> data
                         </span>
                         <div className="flex flex-wrap items-center gap-1">
                             {(records?.links || []).map((link, idx) => (
@@ -643,7 +641,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                             router.get(link.url, {}, { preserveState: true, preserveScroll: true });
                                         }
                                     }}
-                                    className={`rounded border px-2.5 py-1 text-xs ${
+                                    className={`rounded border px-2.5 py-1 text-xs font-medium transition-colors ${
                                         link.active
                                             ? 'border-blue-600 bg-blue-600 text-white'
                                             : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -660,7 +658,7 @@ export default function Index({ activeTab, records, filters, options }) {
             {formModal.open && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
                     <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-slate-300 bg-white shadow-xl">
-                        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+                        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-3.5">
                             <h2 className="text-sm font-bold text-slate-900">
                                 {formModal.mode === 'create' ? `Tambah ${tabMeta.label}` : `Edit ${tabMeta.label}`}
                             </h2>
@@ -687,7 +685,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                 type="number"
                                                 value={form.data.id_iku}
                                                 onChange={(e) => form.setData('id_iku', e.target.value)}
-                                                className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
                                                 required
                                             />
                                             {form.errors.id_iku && <p className="mt-1 text-xs text-red-600">{form.errors.id_iku}</p>}
@@ -699,7 +697,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                             rows={3}
                                             value={form.data.uraian_iku}
                                             onChange={(e) => form.setData('uraian_iku', e.target.value)}
-                                            className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                            className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
                                             required
                                         />
                                         {form.errors.uraian_iku && <p className="mt-1 text-xs text-red-600">{form.errors.uraian_iku}</p>}
@@ -712,7 +710,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                 step="0.01"
                                                 value={form.data.target}
                                                 onChange={(e) => form.setData('target', e.target.value)}
-                                                className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
                                                 required
                                             />
                                         </div>
@@ -722,7 +720,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                 type="text"
                                                 value={form.data.satuan}
                                                 onChange={(e) => form.setData('satuan', e.target.value)}
-                                                className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
                                                 required
                                             />
                                         </div>
@@ -732,7 +730,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                         <select
                                             value={form.data.tim_id}
                                             onChange={(e) => form.setData('tim_id', e.target.value)}
-                                            className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                            className="w-full rounded border border-slate-300 py-1.5 pl-3 pr-8 text-sm"
                                             required
                                         >
                                             <option value="">-- Pilih Tim --</option>
@@ -747,7 +745,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                             <select
                                                 value={form.data.ketua_id}
                                                 onChange={(e) => form.setData('ketua_id', e.target.value)}
-                                                className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                className="w-full rounded border border-slate-300 py-1.5 pl-3 pr-8 text-sm"
                                             >
                                                 <option value="">-- Pilih Ketua --</option>
                                                 {(options.users || []).map((u) => (
@@ -771,7 +769,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                         type="number"
                                                         value={form.data.id_rk_ketua}
                                                         onChange={(e) => form.setData('id_rk_ketua', e.target.value)}
-                                                        className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                        className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
                                                         required
                                                     />
                                                     {form.errors.id_rk_ketua && <p className="mt-1 text-xs text-red-600">{form.errors.id_rk_ketua}</p>}
@@ -782,7 +780,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                         type="number"
                                                         value={form.data.kd_rk_ketua}
                                                         onChange={(e) => form.setData('kd_rk_ketua', e.target.value)}
-                                                        className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                        className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
                                                         required
                                                     />
                                                 </div>
@@ -792,7 +790,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                 <select
                                                     value={form.data.tim_id}
                                                     onChange={(e) => form.setData({ ...form.data, tim_id: e.target.value, id_iku: '' })}
-                                                    className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                    className="w-full rounded border border-slate-300 py-1.5 pl-3 pr-8 text-sm"
                                                     required
                                                 >
                                                     <option value="">-- Pilih Tim --</option>
@@ -806,7 +804,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                 <select
                                                     value={form.data.id_iku}
                                                     onChange={(e) => form.setData('id_iku', e.target.value)}
-                                                    className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                    className="w-full rounded border border-slate-300 py-1.5 pl-3 pr-8 text-sm"
                                                     required
                                                 >
                                                     <option value="">-- Pilih IKU --</option>
@@ -822,7 +820,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                 <select
                                                     value={form.data.ketua_id}
                                                     onChange={(e) => form.setData('ketua_id', e.target.value)}
-                                                    className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                    className="w-full rounded border border-slate-300 py-1.5 pl-3 pr-8 text-sm"
                                                 >
                                                     <option value="">-- Pilih Ketua --</option>
                                                     {(options.users || []).map((u) => (
@@ -840,7 +838,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                     type="number"
                                                     value={form.data.kd_rk_ketua}
                                                     onChange={(e) => form.setData('kd_rk_ketua', e.target.value)}
-                                                    className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                    className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
                                                     required
                                                 />
                                             </div>
@@ -849,7 +847,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                 <select
                                                     value={form.data.tim_id}
                                                     onChange={(e) => form.setData('tim_id', e.target.value)}
-                                                    className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                    className="w-full rounded border border-slate-300 py-1.5 pl-3 pr-8 text-sm"
                                                     required
                                                 >
                                                     <option value="">-- Pilih Tim --</option>
@@ -866,7 +864,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                             rows={3}
                                             value={form.data.rk_ketua}
                                             onChange={(e) => form.setData('rk_ketua', e.target.value)}
-                                            className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                            className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
                                             required
                                         />
                                     </div>
@@ -885,7 +883,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                         type="number"
                                                         value={form.data.id_proyek}
                                                         onChange={(e) => form.setData('id_proyek', e.target.value)}
-                                                        className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                        className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
                                                         required
                                                     />
                                                     {form.errors.id_proyek && <p className="mt-1 text-xs text-red-600">{form.errors.id_proyek}</p>}
@@ -896,7 +894,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                         type="number"
                                                         value={form.data.kd_proyek}
                                                         onChange={(e) => form.setData('kd_proyek', e.target.value)}
-                                                        className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                        className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
                                                         required
                                                     />
                                                 </div>
@@ -906,7 +904,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                 <select
                                                     value={form.data.id_rk_ketua}
                                                     onChange={(e) => form.setData('id_rk_ketua', e.target.value)}
-                                                    className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                    className="w-full rounded border border-slate-300 py-1.5 pl-3 pr-8 text-sm"
                                                     required
                                                 >
                                                     <option value="">-- Pilih RK Ketua --</option>
@@ -926,7 +924,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                 type="number"
                                                 value={form.data.kd_proyek}
                                                 onChange={(e) => form.setData('kd_proyek', e.target.value)}
-                                                className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
                                                 required
                                             />
                                         </div>
@@ -937,7 +935,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                             rows={3}
                                             value={form.data.uraian_proyek}
                                             onChange={(e) => form.setData('uraian_proyek', e.target.value)}
-                                            className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                            className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
                                             required
                                         />
                                     </div>
@@ -948,7 +946,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                             min="0"
                                             value={form.data.jumlah_anggota}
                                             onChange={(e) => form.setData('jumlah_anggota', e.target.value)}
-                                            className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                            className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
                                             required
                                         />
                                     </div>
@@ -965,7 +963,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                 <select
                                                     value={form.data.id_proyek}
                                                     onChange={(e) => form.setData('id_proyek', e.target.value)}
-                                                    className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                    className="w-full rounded border border-slate-300 py-1.5 pl-3 pr-8 text-sm"
                                                     required
                                                 >
                                                     <option value="">-- Pilih Proyek --</option>
@@ -981,7 +979,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                 <select
                                                     value={form.data.user_id}
                                                     onChange={(e) => form.setData('user_id', e.target.value)}
-                                                    className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                    className="w-full rounded border border-slate-300 py-1.5 pl-3 pr-8 text-sm"
                                                 >
                                                     <option value="">-- Pilih Pegawai --</option>
                                                     {(options.users || []).map((u) => (
@@ -996,7 +994,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                         <select
                                             value={form.data.tim_id}
                                             onChange={(e) => form.setData('tim_id', e.target.value)}
-                                            className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                            className="w-full rounded border border-slate-300 py-1.5 pl-3 pr-8 text-sm"
                                             required
                                         >
                                             <option value="">-- Pilih Tim --</option>
@@ -1011,7 +1009,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                             rows={3}
                                             value={form.data.rk_anggota}
                                             onChange={(e) => form.setData('rk_anggota', e.target.value)}
-                                            className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                            className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
                                             required
                                         />
                                     </div>
@@ -1028,7 +1026,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                 <select
                                                     value={form.data.user_id}
                                                     onChange={(e) => form.setData('user_id', e.target.value)}
-                                                    className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                    className="w-full rounded border border-slate-300 py-1.5 pl-3 pr-8 text-sm"
                                                 >
                                                     <option value="">-- Pilih Pegawai --</option>
                                                     {(options.users || []).map((u) => (
@@ -1041,7 +1039,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                 <select
                                                     value={form.data.id_proyek}
                                                     onChange={(e) => form.setData({ ...form.data, id_proyek: e.target.value, id_rk_anggota: '' })}
-                                                    className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                    className="w-full rounded border border-slate-300 py-1.5 pl-3 pr-8 text-sm"
                                                 >
                                                     <option value="">-- Pilih Proyek --</option>
                                                     {(options.proyeks || []).map((p) => (
@@ -1056,7 +1054,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                                 <select
                                                     value={form.data.id_rk_anggota}
                                                     onChange={(e) => form.setData('id_rk_anggota', e.target.value)}
-                                                    className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                                    className="w-full rounded border border-slate-300 py-1.5 pl-3 pr-8 text-sm"
                                                 >
                                                     <option value="">-- Pilih RK Anggota --</option>
                                                     {filteredRkAnggotas.map((rk) => (
@@ -1074,7 +1072,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                             rows={2}
                                             value={form.data.rencana_kinerja}
                                             onChange={(e) => form.setData('rencana_kinerja', e.target.value)}
-                                            className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                            className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
                                             required
                                         />
                                     </div>
@@ -1084,7 +1082,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                             rows={2}
                                             value={form.data.iki}
                                             onChange={(e) => form.setData('iki', e.target.value)}
-                                            className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                            className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
                                             required
                                         />
                                     </div>
@@ -1093,7 +1091,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                         <select
                                             value={form.data.status}
                                             onChange={(e) => form.setData('status', e.target.value)}
-                                            className="w-full rounded border border-slate-300 px-3 py-1.5"
+                                            className="w-full rounded border border-slate-300 py-1.5 pl-3 pr-8 text-sm"
                                             required
                                         >
                                             <option value="draft">Draft</option>
@@ -1155,7 +1153,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                     <select
                                         value={transferForm.data.to_user_id}
                                         onChange={(e) => transferForm.setData('to_user_id', e.target.value)}
-                                        className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
+                                        className="w-full rounded border border-slate-300 py-1.5 pl-3 pr-8 text-sm"
                                         required
                                     >
                                         <option value="">-- Pilih Tujuan --</option>
@@ -1173,7 +1171,7 @@ export default function Index({ activeTab, records, filters, options }) {
                                         <select
                                             value={transferForm.data.to_tim_id}
                                             onChange={(e) => transferForm.setData('to_tim_id', e.target.value)}
-                                            className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
+                                            className="w-full rounded border border-slate-300 py-1.5 pl-3 pr-8 text-sm"
                                         >
                                             <option value="">-- Tetap di tim saat ini --</option>
                                             {(options.tims || []).map((t) => (
