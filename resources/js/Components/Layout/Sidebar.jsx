@@ -17,6 +17,7 @@ import {
     ClipboardList,
     Award,
     Globe,
+    Target,
 } from 'lucide-react';
 
 const navigationItems = [
@@ -60,6 +61,13 @@ const navigationItems = [
             { name: 'Input Penilaian', routeName: 'penilaian.input', roles: ['admin', 'pimpinan', 'ketua_tim'] },
             { name: 'Rekap Penilaian', routeName: 'penilaian.rekap', roles: ['admin', 'pimpinan', 'ketua_tim'] },
         ],
+    },
+    {
+        name: 'Monitoring Kinerja',
+        routeName: 'monitoring-kinerja.index',
+        fallbackHref: '/monitoring-kinerja',
+        icon: Target,
+        roles: ['admin', 'pimpinan', 'ketua_tim', 'pegawai'],
     },
     {
         name: 'Honorarium Saya', icon: Wallet, roles: ['mitra'],

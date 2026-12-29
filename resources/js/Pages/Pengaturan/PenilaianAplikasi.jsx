@@ -1,288 +1,271 @@
 import { useMemo, useState } from 'react';
 import { Head } from '@inertiajs/react';
+import { Search, RotateCcw, Star } from 'lucide-react';
 import AuthenticatedLayout from '@/Components/Layout/AuthenticatedLayout';
-import {
-    Search,
-    Star,
-    MessageSquareText,
-    RotateCcw,
-    CheckCircle2,
-    Users,
-    Clock,
-} from 'lucide-react';
 
-const ROLE_LABELS = {
-    super_admin: 'Super Admin',
-    pimpinan: 'Pimpinan',
-    operator: 'Operator',
-    ketua_tim: 'Ketua Tim',
-    pegawai: 'Pegawai',
-    mitra: 'Mitra',
-};
-
-const SESUAI_CONFIG = {
-    ya: {
-        label: 'Sudah Sesuai',
-        className: 'bg-emerald-100 text-emerald-800',
-    },
-    sebagian: {
-        label: 'Sebagian',
-        className: 'bg-amber-100 text-amber-800',
-    },
-    tidak: {
-        label: 'Belum Sesuai',
-        className: 'bg-rose-100 text-rose-800',
-    },
-};
-
-const formatWaktu = (raw) => {
-    if (!raw) return '-';
-    const date = new Date(raw.replace(' ', 'T'));
-    if (Number.isNaN(date.getTime())) return raw;
-    return date.toLocaleString('id-ID', {
+const formatWaktu = (value) => {
+    if (!value) return '-';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return value;
+    return new Intl.DateTimeFormat('id-ID', {
         day: '2-digit',
         month: 'short',
         year: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
-    });
+    }).format(d);
 };
 
-export default function PenilaianAplikasi({ auth, penilaian = [], ringkasan = {} }) {
-    const [pencarian, setPencarian] = useState('');
-    const [filterRating, setFilterRating] = useState('semua');
-    const [filterSesuai, setFilterSesuai] = useState('semua');
+const statusBadge = (status) => {
+    const val = String(status || '').toLowerCase();
+    if (val.includes('belum')) return 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200';
+    if (val.includes('sebagian')) return 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200';
+    return 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200';
+};
 
-    const daftarFiltered = useMemo(() => {
-        const q = pencarian.trim().toLowerCase();
+const renderStars = (rating) => {
+    const score = Math.max(0, Math.min(5, Number(rating) || 0));
+    return (
+        <div className="inline-flex items-center gap-0.5" title={`${score}/5`}>
+            {[1, 2, 3, 4, 5].map((i) => (
+                <Star
+                    key={i}
+                    className={`h-3.5 w-3.5 ${
+                        i <= score ? 'fill-amber-400 text-amber-400' : 'fill-slate-100 text-slate-300'
+                    }`}
+                />
+            ))}
+            <span className="ml-1.5 font-mono text-xs font-semibold text-slate-700 tabular-nums">
+                {score}
+            </span>
+        </div>
+    );
+};
 
-        return penilaian.filter((item) => {
-            const cocokCari = !q || [
+export default function PenilaianAplikasi({ penilaian = [], statistik = null }) {
+    const [search, setSearch] = useState('');
+    const [ratingFilter, setRatingFilter] = useState('all');
+    const [kesesuaianFilter, setKesesuaianFilter] = useState('all');
+
+    const rows = useMemo(() => (Array.isArray(penilaian) ? penilaian : []), [penilaian]);
+
+    const filteredRows = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return rows.filter((item) => {
+            const rating = Number(item.rating ?? item.skor ?? 0);
+            const kesesuaian = String(item.kesesuaian ?? '').toLowerCase();
+
+            if (ratingFilter !== 'all' && rating !== Number(ratingFilter)) return false;
+            if (kesesuaianFilter !== 'all' && !kesesuaian.includes(kesesuaianFilter)) return false;
+            if (!q) return true;
+
+            const text = [
                 item.nama_pegawai,
-                item.username,
-                ROLE_LABELS[item.role] || item.role,
+                item.user?.name,
+                item.role,
+                item.user?.role,
                 item.kritik_saran,
-                item.halaman_terakhir,
-            ].some((val) => String(val ?? '').toLowerCase().includes(q));
+                item.saran,
+                item.halaman,
+            ]
+                .filter(Boolean)
+                .join(' ')
+                .toLowerCase();
 
-            const cocokRating =
-                filterRating === 'semua' || Number(item.rating) === Number(filterRating);
-
-            const cocokSesuai =
-                filterSesuai === 'semua' || item.sesuai_kebutuhan === filterSesuai;
-
-            return cocokCari && cocokRating && cocokSesuai;
+            return text.includes(q);
         });
-    }, [penilaian, pencarian, filterRating, filterSesuai]);
+    }, [rows, search, ratingFilter, kesesuaianFilter]);
+
+    const summary = useMemo(() => {
+        if (statistik) {
+            return {
+                total: statistik.total ?? rows.length,
+                avg: Number(statistik.rata_rata ?? statistik.avg_rating ?? 0).toFixed(1),
+                sesuaiPct: Math.round(Number(statistik.persen_sesuai ?? 0)),
+                sesuaiCount: statistik.total_sesuai ?? 0,
+            };
+        }
+
+        const total = rows.length;
+        const avg = total
+            ? (rows.reduce((acc, r) => acc + Number(r.rating ?? r.skor ?? 0), 0) / total).toFixed(1)
+            : '0.0';
+        const sesuaiCount = rows.filter((r) =>
+            String(r.kesesuaian ?? '').toLowerCase().includes('sudah')
+        ).length;
+        const sesuaiPct = total ? Math.round((sesuaiCount / total) * 100) : 0;
+
+        return { total, avg, sesuaiPct, sesuaiCount };
+    }, [rows, statistik]);
+
+    const hasFilter = search.trim() !== '' || ratingFilter !== 'all' || kesesuaianFilter !== 'all';
 
     const resetFilter = () => {
-        setPencarian('');
-        setFilterRating('semua');
-        setFilterSesuai('semua');
+        setSearch('');
+        setRatingFilter('all');
+        setKesesuaianFilter('all');
     };
 
     return (
-        <AuthenticatedLayout user={auth?.user}>
+        <AuthenticatedLayout>
             <Head title="Penilaian Aplikasi" />
 
-            <div className="w-full max-w-full space-y-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0">
-                        <h1 className="text-base font-semibold tracking-tight text-slate-900">
-                            Penilaian Aplikasi & Kritik Saran
+            <div className="flex h-[calc(100vh-5.75rem)] min-h-0 flex-col gap-3 overflow-hidden">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                    <div>
+                        <h1 className="text-lg font-bold tracking-tight text-slate-900">
+                            Penilaian Aplikasi
                         </h1>
-                        <p className="mt-0.5 text-xs text-slate-500">
-                            Rekap masukan pengguna untuk evaluasi kepuasan dan pengembangan SIMANTU
+                        <p className="text-xs text-slate-500">
+                            Rekap evaluasi dan kritik saran pengguna SIMANTU
                         </p>
                     </div>
-                </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3.5 shadow-sm">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-blue-50 text-blue-600">
-                            <Users className="h-4.5 w-4.5" />
+                    <div className="flex flex-wrap items-center gap-4 text-xs">
+                        <div className="flex items-baseline gap-1.5 border-r border-slate-200 pr-4">
+                            <span className="text-slate-500">Responden</span>
+                            <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                                {summary.total}
+                            </span>
                         </div>
-                        <div>
-                            <p className="text-[11px] font-medium text-slate-500">Total Responden</p>
-                            <p className="text-base font-bold text-slate-900">
-                                {ringkasan.total ?? 0}{' '}
-                                <span className="text-xs font-medium text-slate-500">pegawai</span>
-                            </p>
+                        <div className="flex items-baseline gap-1.5 border-r border-slate-200 pr-4">
+                            <span className="text-slate-500">Rata-rata</span>
+                            <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                                {summary.avg}
+                            </span>
+                            <span className="text-slate-400">/ 5</span>
                         </div>
-                    </div>
-
-                    <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3.5 shadow-sm">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-amber-50 text-amber-500">
-                            <Star className="h-4.5 w-4.5 fill-amber-400" />
-                        </div>
-                        <div>
-                            <p className="text-[11px] font-medium text-slate-500">Rata-rata Rating</p>
-                            <p className="text-base font-bold text-slate-900">
-                                {ringkasan.rata_rating ?? 0}{' '}
-                                <span className="text-xs font-medium text-slate-500">/ 5.0</span>
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3.5 shadow-sm">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-emerald-50 text-emerald-600">
-                            <CheckCircle2 className="h-4.5 w-4.5" />
-                        </div>
-                        <div>
-                            <p className="text-[11px] font-medium text-slate-500">Sudah Sesuai Kebutuhan</p>
-                            <p className="text-base font-bold text-slate-900">
-                                {ringkasan.persen_sesuai ?? 0}%{' '}
-                                <span className="text-xs font-medium text-slate-500">
-                                    ({ringkasan.sesuai_ya ?? 0} orang)
-                                </span>
-                            </p>
+                        <div className="flex items-baseline gap-1.5">
+                            <span className="text-slate-500">Sesuai</span>
+                            <span className="font-mono text-sm font-bold text-emerald-700 tabular-nums">
+                                {summary.sesuaiPct}%
+                            </span>
+                            <span className="text-slate-400">({summary.sesuaiCount})</span>
                         </div>
                     </div>
                 </div>
 
-                <section className="relative flex w-full flex-col rounded-lg border border-slate-200 bg-white shadow-sm">
-                    <div className="flex flex-col gap-2.5 border-b border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
-                            <div className="relative min-w-0 flex-1">
-                                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                                <input
-                                    type="search"
-                                    value={pencarian}
-                                    onChange={(e) => setPencarian(e.target.value)}
-                                    placeholder="Cari nama pegawai, peran, isi kritik/saran, atau halaman..."
-                                    className="h-8 w-full min-w-0 rounded-md border border-slate-300 bg-white pl-8 pr-2.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
-                                />
-                            </div>
-
-                            <select
-                                value={filterRating}
-                                onChange={(e) => setFilterRating(e.target.value)}
-                                className="h-8 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 outline-none transition focus:border-blue-600 focus:ring-1 focus:ring-blue-600 sm:w-36"
-                            >
-                                <option value="semua">Semua Rating</option>
-                                <option value="5">5 Bintang</option>
-                                <option value="4">4 Bintang</option>
-                                <option value="3">3 Bintang</option>
-                                <option value="2">2 Bintang</option>
-                                <option value="1">1 Bintang</option>
-                            </select>
-
-                            <select
-                                value={filterSesuai}
-                                onChange={(e) => setFilterSesuai(e.target.value)}
-                                className="h-8 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 outline-none transition focus:border-blue-600 focus:ring-1 focus:ring-blue-600 sm:w-44"
-                            >
-                                <option value="semua">Semua Kesesuaian</option>
-                                <option value="ya">Sudah Sesuai</option>
-                                <option value="sebagian">Sebagian</option>
-                                <option value="tidak">Belum Sesuai</option>
-                            </select>
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/70 p-2.5">
+                        <div className="relative min-w-[220px] flex-1">
+                            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                            <input
+                                type="text"
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                placeholder="Cari nama, peran, saran, atau halaman..."
+                                className="w-full rounded-md border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                            />
                         </div>
 
-                        <button
-                            type="button"
-                            onClick={resetFilter}
-                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        <select
+                            value={ratingFilter}
+                            onChange={(e) => setRatingFilter(e.target.value)}
+                            className="rounded-md border border-slate-200 bg-white py-1.5 pl-2.5 pr-7 text-xs text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                         >
-                            <RotateCcw className="h-3.5 w-3.5" />
-                            <span>Reset</span>
-                        </button>
+                            <option value="all">Semua Rating</option>
+                            <option value="5">Bintang 5</option>
+                            <option value="4">Bintang 4</option>
+                            <option value="3">Bintang 3</option>
+                            <option value="2">Bintang 2</option>
+                            <option value="1">Bintang 1</option>
+                        </select>
+
+                        <select
+                            value={kesesuaianFilter}
+                            onChange={(e) => setKesesuaianFilter(e.target.value)}
+                            className="rounded-md border border-slate-200 bg-white py-1.5 pl-2.5 pr-7 text-xs text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        >
+                            <option value="all">Semua Kesesuaian</option>
+                            <option value="sudah">Sudah Sesuai</option>
+                            <option value="sebagian">Sebagian</option>
+                            <option value="belum">Belum Sesuai</option>
+                        </select>
+
+                        {hasFilter && (
+                            <button
+                                type="button"
+                                onClick={resetFilter}
+                                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                            >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Reset
+                            </button>
+                        )}
                     </div>
 
-                    <div className="max-h-[calc(100vh-21rem)] min-h-[300px] w-full overflow-auto">
-                        <table className="w-full table-auto border-collapse text-left text-xs">
-                            <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                    <div className="min-h-0 flex-1 overflow-auto">
+                        <table className="w-full border-collapse text-left text-xs">
+                            <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                                 <tr>
-                                    <th className="w-12 px-3 py-2.5 text-center whitespace-nowrap">No</th>
-                                    <th className="px-3 py-2.5 whitespace-nowrap">Pegawai</th>
-                                    <th className="px-3 py-2.5 text-center whitespace-nowrap">Rating</th>
-                                    <th className="px-3 py-2.5 text-center whitespace-nowrap">Kesesuaian</th>
-                                    <th className="px-3 py-2.5 min-w-[260px]">Kritik & Saran</th>
-                                    <th className="px-3 py-2.5 whitespace-nowrap">Halaman</th>
-                                    <th className="px-3 py-2.5 whitespace-nowrap">Waktu</th>
+                                    <th className="w-10 px-3 py-2.5 text-center">No</th>
+                                    <th className="min-w-[180px] px-3 py-2.5">Pegawai</th>
+                                    <th className="w-36 px-3 py-2.5">Rating</th>
+                                    <th className="w-32 px-3 py-2.5">Kesesuaian</th>
+                                    <th className="min-w-[260px] px-3 py-2.5">Kritik &amp; Saran</th>
+                                    <th className="w-40 px-3 py-2.5">Halaman</th>
+                                    <th className="w-36 px-3 py-2.5">Waktu</th>
                                 </tr>
                             </thead>
-
                             <tbody className="divide-y divide-slate-100">
-                                {daftarFiltered.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={7} className="px-4 py-12 text-center">
-                                            <MessageSquareText className="mx-auto h-8 w-8 text-slate-300" />
-                                            <p className="mt-2 text-xs font-semibold text-slate-600">
-                                                Belum ada penilaian aplikasi ditemukan
-                                            </p>
-                                            <p className="mt-0.5 text-[11px] text-slate-400">
-                                                Masukan dari pegawai akan tampil otomatis di sini.
-                                            </p>
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    daftarFiltered.map((item, idx) => {
-                                        const sesuai = SESUAI_CONFIG[item.sesuai_kebutuhan] || {
-                                            label: item.sesuai_kebutuhan || '-',
-                                            className: 'bg-slate-100 text-slate-700',
-                                        };
+                                {filteredRows.length > 0 ? (
+                                    filteredRows.map((item, idx) => {
+                                        const nama = item.nama_pegawai ?? item.user?.name ?? '-';
+                                        const role = item.role ?? item.user?.role ?? '';
+                                        const saran = item.kritik_saran ?? item.saran ?? '-';
+                                        const kesesuaian = item.kesesuaian ?? '-';
 
                                         return (
-                                            <tr key={item.id} className="align-top transition-colors hover:bg-slate-50/80">
-                                                <td className="px-3 py-2.5 text-center font-mono text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                                            <tr key={item.id ?? idx} className="align-top transition-colors hover:bg-slate-50/80">
+                                                <td className="px-3 py-2.5 text-center font-mono text-slate-400 tabular-nums">
                                                     {idx + 1}
                                                 </td>
+                                                <td className="px-3 py-2.5">
+                                                    <div className="font-semibold text-slate-900">{nama}</div>
+                                                    {role && (
+                                                        <div className="mt-0.5 text-[11px] text-slate-500">
+                                                            {role}
+                                                   </div>
+                                                    )}
+                                                </td>
                                                 <td className="px-3 py-2.5 whitespace-nowrap">
-                                                    <p className="font-semibold text-slate-900">
-                                                        {item.nama_pegawai}
-                                                    </p>
-                                                    <span className="mt-0.5 inline-flex items-center rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
-                                                        {ROLE_LABELS[item.role] || item.role || '-'}
+                                                    {renderStars(item.rating ?? item.skor)}
+                                                </td>
+                                                <td className="px-3 py-2.5 whitespace-nowrap">
+                                                    <span className={`inline-flex rounded px-2 py-0.5 text-[11px] font-medium ${statusBadge(kesesuaian)}`}>
+                                                        {kesesuaian}
                                                     </span>
                                                 </td>
-                                                <td className="px-3 py-2.5 text-center whitespace-nowrap">
-                                                    <div className="inline-flex items-center gap-0.5">
-                                                        {[1, 2, 3, 4, 5].map((s) => (
-                                                            <Star
-                                                                key={s}
-                                                                className={`h-3.5 w-3.5 ${
-                                                                    s <= Number(item.rating)
-                                                                        ? 'fill-amber-400 text-amber-400'
-                                                                        : 'text-slate-200'
-                                                                }`}
-                                                            />
-                                                        ))}
-                                                    </div>
+                                                <td className="px-3 py-2.5 leading-relaxed text-slate-700">
+                                                    {saran}
                                                 </td>
-                                                <td className="px-3 py-2.5 text-center whitespace-nowrap">
-                                                    <span
-                                                        className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${sesuai.className}`}
-                                                    >
-                                                        {sesuai.label}
-                                                    </span>
+                                                <td className="px-3 py-2.5 font-mono text-[11px] text-slate-500">
+                                                    {item.halaman || '/'}
                                                 </td>
-                                                <td className="px-3 py-2.5 text-slate-700 leading-relaxed whitespace-pre-line">
-                                                    {item.kritik_saran}
-                                                </td>
-                                                <td className="px-3 py-2.5 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                                                    {item.halaman_terakhir || '-'}
-                                                </td>
-                                                <td className="px-3 py-2.5 text-[11px] text-slate-500 whitespace-nowrap">
-                                                    <div className="inline-flex items-center gap-1">
-                                                        <Clock className="h-3 w-3 text-slate-400" />
-                                                        <span>{formatWaktu(item.created_at)}</span>
-                                                    </div>
+                                                <td className="px-3 py-2.5 whitespace-nowrap text-[11px] text-slate-500 tabular-nums">
+                                                    {formatWaktu(item.created_at)}
                                                 </td>
                                             </tr>
                                         );
                                     })
+                                ) : (
+                                    <tr>
+                                        <td colSpan={7} className="px-4 py-12 text-center text-slate-500">
+                                            Belum ada data penilaian yang sesuai filter.
+                                        </td>
+                                    </tr>
                                 )}
                             </tbody>
                         </table>
                     </div>
 
-                    <div className="flex items-center justify-between rounded-b-lg border-t border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-600">
+                    <div className="flex shrink-0 items-center justify-between border-t border-slate-200 bg-slate-50/70 px-3 py-2 text-[11px] text-slate-500">
                         <span>
-                            Menampilkan {daftarFiltered.length} dari {penilaian.length} penilaian
+                            Menampilkan <strong className="font-semibold text-slate-700">{filteredRows.length}</strong> dari{' '}
+                            <strong className="font-semibold text-slate-700">{rows.length}</strong> data
                         </span>
                     </div>
-                </section>
+                </div>
             </div>
         </AuthenticatedLayout>
     );
