@@ -8,6 +8,7 @@ use App\Http\Controllers\KegiatanPetugasController;
 use App\Http\Controllers\MasterMitraController;
 use App\Http\Controllers\MitraKemitraanController;
 use App\Http\Controllers\MitraPortalController;
+use App\Http\Controllers\MonitoringKinerjaController;
 use App\Http\Controllers\PegawaiController;
 use App\Http\Controllers\PengaturanTahunController;
 use App\Http\Controllers\PenilaianKinerjaController;
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
+
 Route::get('/', function (Request $request) {
     $host = strtolower($request->getHost());
 
@@ -167,6 +169,22 @@ Route::middleware('auth')->group(function () {
             Route::post('/simpan', [PenilaianKinerjaController::class, 'simpan'])->name('simpan');
             Route::delete('/{id}', [PenilaianKinerjaController::class, 'hapus'])->name('hapus');
             Route::get('/rekap', [PenilaianKinerjaController::class, 'rekap'])->name('rekap');
+        });
+
+        Route::prefix('monitoring-kinerja')->name('monitoring-kinerja.')->group(function () {
+            Route::get('/', [MonitoringKinerjaController::class, 'index'])->name('index');
+            Route::post('/transfer', [MonitoringKinerjaController::class, 'transfer'])->name('transfer');
+            Route::post('/{entitas}', [MonitoringKinerjaController::class, 'store'])
+                ->whereIn('entitas', ['iku', 'rk_ketua', 'proyek', 'rk_anggota', 'iki'])
+                ->name('store');
+            Route::put('/{entitas}/{id}', [MonitoringKinerjaController::class, 'update'])
+                ->whereIn('entitas', ['iku', 'rk_ketua', 'proyek', 'rk_anggota', 'iki'])
+                ->whereNumber('id')
+                ->name('update');
+            Route::delete('/{entitas}/{id}', [MonitoringKinerjaController::class, 'destroy'])
+                ->whereIn('entitas', ['iku', 'rk_ketua', 'proyek', 'rk_anggota', 'iki'])
+                ->whereNumber('id')
+                ->name('destroy');
         });
 
         Route::prefix('pengaturan/tahun-sbm')->name('pengaturan.tahun-sbm.')->group(function () {
